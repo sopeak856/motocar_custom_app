@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/data/motocar_api.dart';
+import '../../core/data/session_storage.dart';
 import '../../core/providers/app_state.dart';
 import '../../core/theme/app_colors.dart';
 
@@ -16,28 +18,68 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _workshopController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
 
   AccountMode _selectedRole = AccountMode.retailB2C;
   String _vehicleInterest = 'Both';
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _emailController.dispose();
     _workshopController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _register() {
+  Future<void> _register() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    ref.read(accountModeProvider.notifier).state = _selectedRole;
-    ref.read(isLoggedInProvider.notifier).state = true;
-    context.go(widget.redirectTo ?? '/');
+    final isB2B = _selectedRole == AccountMode.wholesaleB2B;
+    setState(() => _isSubmitting = true);
+    try {
+      final token = await ref
+          .read(motocarApiProvider)
+          .register(
+            name: _nameController.text.trim(),
+            email: _emailController.text.trim(),
+            phone: _phoneController.text.trim(),
+            password: _passwordController.text,
+            passwordConfirmation: _passwordController.text,
+            accountType: isB2B ? 'b2b' : 'b2c',
+            vehicleInterest: isB2B ? null : _vehicleInterest,
+            companyName: isB2B ? _workshopController.text.trim() : null,
+          );
+      if (!mounted) return;
+      if (token != null && token.isNotEmpty) {
+        await saveAuthToken(token);
+        if (!mounted) return;
+        ref.read(authTokenProvider.notifier).state = token;
+        ref.read(accountModeProvider.notifier).state = _selectedRole;
+        ref.read(isLoggedInProvider.notifier).state = true;
+        context.go(widget.redirectTo ?? '/');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Account created. Please sign in.')),
+        );
+        final q = widget.redirectTo != null
+            ? '?redirect=${Uri.encodeComponent(widget.redirectTo!)}'
+            : '';
+        context.go('/auth/login$q');
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -81,6 +123,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email Address',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) => (v == null || !v.trim().contains('@'))
+                    ? 'Enter a valid email address'
+                    : null,
               ),
               if (isB2B) ...[
                 const SizedBox(height: 14),
@@ -142,9 +196,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 22),
 
               ElevatedButton(
-                onPressed: _register,
+                onPressed: _isSubmitting ? null : _register,
                 child: Text(
-                  isB2B ? 'Apply for B2B Partner Account' : 'Create Account',
+                  _isSubmitting
+                      ? 'Creating Account...'
+                      : isB2B
+                      ? 'Apply for B2B Partner Account'
+                      : 'Create Account',
                 ),
               ),
             ],

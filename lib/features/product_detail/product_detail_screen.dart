@@ -1,15 +1,20 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/providers/app_state.dart';
+import '../../core/providers/app_state.dart'
+    show AccountMode, accountModeProvider, selectedVehicleProvider;
 import '../../core/theme/app_colors.dart';
 import '../shop/models/product_item.dart';
+import '../shop/data/product_repository.dart';
+import '../shop/widgets/product_image.dart';
+import '../shop/widgets/wishlist_button.dart';
+import '../cart/providers/cart_provider.dart';
 
 class ProductDetailScreen extends ConsumerStatefulWidget {
-  final Product product;
+  final String slug;
+  final Product? product;
 
-  const ProductDetailScreen({super.key, required this.product});
+  const ProductDetailScreen({super.key, required this.slug, this.product});
 
   @override
   ConsumerState<ProductDetailScreen> createState() =>
@@ -23,12 +28,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   int _currentImageIndex = 0;
   int _quantity = 1;
   bool _includePhnomPenhInstall = false;
-
-  late final List<String> _galleryImages = [
-    widget.product.imageUrl,
-    '${widget.product.imageUrl}?alt=1',
-    '${widget.product.imageUrl}?alt=2',
-  ];
 
   @override
   void initState() {
@@ -45,7 +44,34 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.product;
+    final productDetail = ref.watch(apiProductBySlugProvider(widget.slug));
+    final p = productDetail.valueOrNull?.toProduct() ?? widget.product;
+    if (p == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: productDetail.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, stackTrace) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Unable to load product details: $error'),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(apiProductBySlugProvider(widget.slug)),
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          data: (_) => const Center(child: Text('Product not found.')),
+        ),
+      );
+    }
+    final galleryImages = p.galleryImages;
     final accountMode = ref.watch(accountModeProvider);
     final selectedVehicle = ref.watch(selectedVehicleProvider);
     final isB2B = accountMode == AccountMode.wholesaleB2B;
@@ -58,6 +84,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         title: Text(p.brand, style: const TextStyle(fontSize: 16)),
         actions: [
+          WishlistButton(productId: p.productId ?? p.slug, slug: p.slug),
           IconButton(
             icon: const Icon(Icons.shopping_cart_outlined),
             onPressed: () => context.go('/cart'),
@@ -71,6 +98,16 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (productDetail.hasError)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Showing catalog information; product details could not be refreshed: ${productDetail.error}',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   // Image Carousel
                   SizedBox(
                     height: 280,
@@ -78,43 +115,42 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                       children: [
                         PageView.builder(
                           controller: _pageController,
-                          itemCount: _galleryImages.length,
+                          itemCount: galleryImages.length,
                           onPageChanged: (i) =>
                               setState(() => _currentImageIndex = i),
-                          itemBuilder: (_, index) => CachedNetworkImage(
-                            imageUrl: _galleryImages[index],
+                          itemBuilder: (_, index) => ProductImage(
+                            imageUrl: galleryImages[index],
+                            category: p.category,
                             fit: BoxFit.cover,
-                            placeholder: (_, _) =>
-                                Container(color: AppColors.cardSlate),
-                            errorWidget: (_, _, _) =>
-                                const Icon(Icons.broken_image, size: 48),
+                            cacheWidth: 1200,
                           ),
                         ),
-                        Positioned(
-                          bottom: 12,
-                          left: 0,
-                          right: 0,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: List.generate(
-                              _galleryImages.length,
-                              (index) => AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                width: _currentImageIndex == index ? 20 : 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: _currentImageIndex == index
-                                      ? AppColors.racingOrange
-                                      : Colors.white54,
-                                  borderRadius: BorderRadius.circular(4),
+                        if (galleryImages.length > 1)
+                          Positioned(
+                            bottom: 12,
+                            left: 0,
+                            right: 0,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List.generate(
+                                galleryImages.length,
+                                (index) => AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  width: _currentImageIndex == index ? 20 : 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: _currentImageIndex == index
+                                        ? AppColors.racingOrange
+                                        : Colors.white54,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -357,8 +393,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: Text(
-                                  'Engineered by ${p.brand} for ${p.compatibleMakes.join(", ")} platforms. '
-                                  'Designed for direct OEM bolt-on fitment with improved thermal stability and weight reduction.',
+                                  p.description?.isNotEmpty == true
+                                      ? p.description!
+                                      : 'Engineered by ${p.brand} for ${p.compatibleMakes.join(", ")} platforms. '
+                                            'Designed for direct OEM bolt-on fitment with improved thermal stability and weight reduction.',
                                   style: const TextStyle(height: 1.5),
                                 ),
                               ),
@@ -432,17 +470,30 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        final current = ref.read(cartProvider);
-                        ref.read(cartProvider.notifier).state = [
-                          ...current,
-                          CartItem(
-                            slug: p.slug,
-                            title: p.title,
-                            unitPrice: activeUnitPrice,
-                            quantity: _quantity,
-                            includePhnomPenhInstall: _includePhnomPenhInstall,
-                          ),
-                        ];
+                        ref
+                            .read(cartProvider.notifier)
+                            .addItem(
+                              ProductItem(
+                                id: p.productId ?? p.slug,
+                                slug: p.slug,
+                                title: p.title,
+                                brand: p.brand,
+                                category: p.category,
+                                price: p.retailPrice,
+                                b2bPrice: p.b2bPrice,
+                                msrp: p.originalPrice,
+                                rating: p.rating,
+                                reviewCount: p.reviewCount,
+                                imageUrl: p.imageUrl,
+                                images: p.images,
+                                compatibleVehicles: p.compatibleMakes,
+                                inStock: p.inStock,
+                              ),
+                              isB2B,
+                              quantity: _quantity,
+                              hasCertifiedInstallation:
+                                  _includePhnomPenhInstall,
+                            );
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('Added ${p.title} to cart'),

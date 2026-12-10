@@ -5,12 +5,20 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/l10n/l10n.dart';
 import 'core/l10n/app_localizations.dart';
+import 'core/data/session_storage.dart';
+import 'core/providers/app_state.dart'
+    show authTokenProvider, isLoggedInProvider;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final authToken = await readAuthToken();
   runApp(
-    const ProviderScope(
-      child: MotoCarApp(),
+    ProviderScope(
+      overrides: [
+        authTokenProvider.overrideWith((ref) => authToken),
+        isLoggedInProvider.overrideWith((ref) => authToken != null),
+      ],
+      child: const MotoCarApp(),
     ),
   );
 }

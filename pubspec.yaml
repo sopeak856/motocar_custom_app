@@ -44,6 +44,9 @@ dependencies:
 
   # Image caching for vehicle parts, builds, and banners
   cached_network_image: ^3.4.1
+  http: ^1.4.0
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.3
 
   # Localization support (KH / EN / ZH)
   intl: ^0.20.2

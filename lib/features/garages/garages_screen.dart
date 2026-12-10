@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/providers/app_state.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 
 class PartnerGarage {
   final String id;
@@ -82,6 +81,8 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
   @override
   Widget build(BuildContext context) {
     final garages = _filteredGarages;
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,18 +92,18 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'CERTIFIED INSTALLERS',
+              Text(
+                l10n.certifiedInstallers,
                 style: TextStyle(
-                  color: AppColors.electricCyan,
+                  color: colorScheme.primary,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.4,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Partner Garages in Phnom Penh',
+              Text(
+                l10n.partnerGaragesPhnomPenh,
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
@@ -115,23 +116,23 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                         label: Text(
-                          f,
+                          _garageFocusLabel(l10n, f),
                           style: TextStyle(
                             color: selected
-                                ? AppColors.obsidianBg
-                                : AppColors.textSecondary,
+                                ? colorScheme.onPrimary
+                                : colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         selected: selected,
                         showCheckmark: true,
-                        checkmarkColor: AppColors.obsidianBg,
-                        selectedColor: AppColors.electricCyan,
-                        backgroundColor: AppColors.surfaceElevated,
+                        checkmarkColor: colorScheme.onPrimary,
+                        selectedColor: colorScheme.primary,
+                        backgroundColor: colorScheme.surfaceContainerHighest,
                         side: BorderSide(
                           color: selected
-                              ? AppColors.electricCyan
-                              : AppColors.border,
+                              ? colorScheme.primary
+                              : colorScheme.outlineVariant,
                         ),
                         onSelected: (_) => setState(() => _selectedFocus = f),
                       ),
@@ -182,7 +183,7 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                                 ),
                               ),
                               child: Text(
-                                'CERTIFIED',
+                                l10n.certified,
                                 style: TextStyle(
                                   color: Theme.of(context).primaryColor,
                                   fontSize: 10,
@@ -232,14 +233,16 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.surfaceElevated,
+                                  color: colorScheme.surfaceContainerHighest,
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: AppColors.border),
+                                  border: Border.all(
+                                    color: colorScheme.outlineVariant,
+                                  ),
                                 ),
                                 child: Text(
-                                  s,
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                  _garageSpecialtyLabel(l10n, s),
+                                  style: TextStyle(
+                                    color: colorScheme.onSurfaceVariant,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -253,13 +256,13 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.electricCyan,
-                            foregroundColor: AppColors.obsidianBg,
+                            backgroundColor: colorScheme.primary,
+                            foregroundColor: colorScheme.onPrimary,
                           ),
                           onPressed: () => _openBookingSheet(context, garage),
                           icon: const Icon(Icons.calendar_month_outlined),
-                          label: const Text(
-                            'Book Installation Bay',
+                          label: Text(
+                            l10n.bookInstallationBay,
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -276,6 +279,8 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
   }
 
   void _openBookingSheet(BuildContext context, PartnerGarage garage) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     final vehicles = ref.read(savedVehiclesProvider);
     final activeVehicle = ref.read(selectedVehicleProvider);
 
@@ -296,7 +301,7 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.cardSlate,
+      backgroundColor: colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -311,7 +316,7 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Book at ${garage.name}',
+                    l10n.bookAtGarage(garage.name),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -326,8 +331,8 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                   // Vehicle Picker
                   DropdownButtonFormField<GarageVehicle>(
                     value: chosenVehicle,
-                    decoration: const InputDecoration(
-                      labelText: 'Vehicle',
+                    decoration: InputDecoration(
+                      labelText: l10n.vehicle,
                       border: OutlineInputBorder(),
                     ),
                     items: vehicles
@@ -348,12 +353,17 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                   // Service Selector
                   DropdownButtonFormField<String>(
                     value: selectedService,
-                    decoration: const InputDecoration(
-                      labelText: 'Service Type',
+                    decoration: InputDecoration(
+                      labelText: l10n.serviceType,
                       border: OutlineInputBorder(),
                     ),
                     items: services
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                        .map(
+                          (s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(_garageServiceLabel(l10n, s)),
+                          ),
+                        )
                         .toList(),
                     onChanged: (s) {
                       if (s != null) setSheetState(() => selectedService = s);
@@ -376,14 +386,14 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                     },
                     icon: const Icon(Icons.event),
                     label: Text(
-                      'Date: ${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}',
+                      '${l10n.date}: ${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}',
                     ),
                   ),
                   const SizedBox(height: 12),
 
                   // Time Slot Chips
-                  const Text(
-                    'Preferred Bay Slot',
+                  Text(
+                    l10n.preferredBaySlot,
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
@@ -394,9 +404,9 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                       return ChoiceChip(
                         label: Text(slot),
                         selected: active,
-                        selectedColor: Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.25),
+                        selectedColor: colorScheme.primary.withValues(
+                          alpha: 0.16,
+                        ),
                         onSelected: (_) =>
                             setSheetState(() => selectedSlot = slot),
                       );
@@ -407,9 +417,9 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                   TextField(
                     controller: notesController,
                     maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Order ID or Fitment Notes (Optional)',
-                      hintText: 'e.g. MCC-2026-10482 exhaust install',
+                    decoration: InputDecoration(
+                      labelText: l10n.orderFitmentNotes,
+                      hintText: l10n.fitmentNotesHint,
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -421,13 +431,16 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Booked ${garage.name} for $selectedSlot '
-                            '(${chosenVehicle?.name ?? 'Vehicle'})',
+                            l10n.bookingConfirmed(
+                              garage.name,
+                              selectedSlot,
+                              chosenVehicle?.name ?? l10n.vehicle,
+                            ),
                           ),
                         ),
                       );
                     },
-                    child: const Text('Confirm Workshop Booking'),
+                    child: Text(l10n.confirmWorkshopBooking),
                   ),
                 ],
               ),
@@ -437,4 +450,37 @@ class _GaragesScreenState extends ConsumerState<GaragesScreen> {
       ),
     ).whenComplete(notesController.dispose);
   }
+}
+
+String _garageFocusLabel(AppLocalizations l10n, String focus) {
+  return switch (focus) {
+    'All' => l10n.allVehicles,
+    'Motorcycle' => l10n.motorcycle,
+    'Car / 4x4' => l10n.car4x4,
+    _ => focus,
+  };
+}
+
+String _garageServiceLabel(AppLocalizations l10n, String service) {
+  return switch (service) {
+    'Certified Part Installation (+\$25)' => l10n.certifiedInstallation,
+    'Dyno & ECU Calibration' => l10n.dynoEcuCalibration,
+    'Suspension & Alignment Setup' => l10n.suspensionAlignment,
+    _ => service,
+  };
+}
+
+String _garageSpecialtyLabel(AppLocalizations l10n, String specialty) {
+  return switch (specialty) {
+    'Exhaust Fitting' => l10n.exhaustFitting,
+    'ECU Remapping' => l10n.ecuRemapping,
+    'Track Prep' => l10n.trackPrep,
+    'Coilover Lift Kits' => l10n.coiloverLiftKits,
+    'Beadlock Mounting' => l10n.beadlockMounting,
+    'Brake Upgrades' => l10n.brakeUpgrades,
+    'Carbon Aero Fitment' => l10n.carbonAeroFitment,
+    'Dyno Tuning' => l10n.dynoTuning,
+    'Custom Wiring' => l10n.customWiring,
+    _ => specialty,
+  };
 }

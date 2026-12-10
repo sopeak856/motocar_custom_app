@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../models/partner_garage.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_cached_image.dart';
@@ -7,16 +8,14 @@ class GarageCard extends StatelessWidget {
   final PartnerGarage garage;
   final VoidCallback onBook;
 
-  const GarageCard({
-    super.key,
-    required this.garage,
-    required this.onBook,
-  });
+  const GarageCard({super.key, required this.garage, required this.onBook});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
@@ -36,8 +35,10 @@ class GarageCard extends StatelessWidget {
                 top: 10,
                 right: 10,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.8),
                     borderRadius: BorderRadius.circular(6),
@@ -45,8 +46,11 @@ class GarageCard extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.star,
-                          size: 14, color: AppColors.amber), // Amber (#F59E0B)
+                      const Icon(
+                        Icons.star,
+                        size: 14,
+                        color: AppColors.amber,
+                      ), // Amber (#F59E0B)
                       const SizedBox(width: 4),
                       Text(
                         '${garage.rating} (${garage.reviewCount})',
@@ -64,16 +68,18 @@ class GarageCard extends StatelessWidget {
                 top: 10,
                 left: 10,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: AppColors.electricCyan,
+                    color: colorScheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text(
-                    'CERTIFIED GARAGE',
+                  child: Text(
+                    l10n.certifiedGarageBadge,
                     style: TextStyle(
-                      color: Colors.black,
+                      color: colorScheme.onSecondaryContainer,
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
                     ),
@@ -97,8 +103,11 @@ class GarageCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined,
-                        size: 15, color: AppColors.textSecondary),
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 15,
+                      color: AppColors.textSecondary,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       garage.location,
@@ -119,7 +128,9 @@ class GarageCard extends StatelessWidget {
                       .map(
                         (s) => Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: isDark
                                 ? AppColors.surfaceElevated
@@ -146,26 +157,21 @@ class GarageCard extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.call, size: 16),
-                        label: const Text('Call'),
+                        label: Text(l10n.call),
                         onPressed: () {},
                       ),
                     ),
                     const SizedBox(width: 10),
-                    // Electric Cyan (#06B6D4) for garage booking buttons
                     Expanded(
                       child: ElevatedButton.icon(
-                        icon: const Icon(Icons.calendar_month,
-                            size: 16, color: Colors.black),
-                        label: const Text(
-                          'Book Install',
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        icon: const Icon(Icons.calendar_month, size: 16),
+                        label: Text(
+                          l10n.bookInstall,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.electricCyan,
-                          foregroundColor: Colors.black,
+                          backgroundColor: colorScheme.primary,
+                          foregroundColor: colorScheme.onPrimary,
                         ),
                         onPressed: onBook,
                       ),

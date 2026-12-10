@@ -35,11 +35,11 @@ class CartItem {
 }
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
-final localeProvider = StateProvider<Locale>((ref) => const Locale('km'));
 final accountModeProvider = StateProvider<AccountMode>(
   (ref) => AccountMode.retailB2C,
 );
 final isLoggedInProvider = StateProvider<bool>((ref) => false);
+final authTokenProvider = StateProvider<String?>((ref) => null);
 
 final savedVehiclesProvider = StateProvider<List<GarageVehicle>>(
   (ref) => const [

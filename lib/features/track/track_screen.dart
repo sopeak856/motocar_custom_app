@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/data/motocar_api.dart';
 
 class _OrderStatus {
   final String trackingId;
@@ -16,22 +19,25 @@ class _OrderStatus {
   });
 }
 
-class TrackOrderScreen extends StatefulWidget {
+class TrackOrderScreen extends ConsumerStatefulWidget {
   const TrackOrderScreen({super.key});
 
   @override
-  State<TrackOrderScreen> createState() => _TrackOrderScreenState();
+  ConsumerState<TrackOrderScreen> createState() => _TrackOrderScreenState();
 }
 
-class _TrackOrderScreenState extends State<TrackOrderScreen> {
+class _TrackOrderScreenState extends ConsumerState<TrackOrderScreen> {
   final _trackingController = TextEditingController();
   _OrderStatus? _result;
   String? _error;
+  bool _isLoading = false;
 
-  static final _trackingRegex = RegExp(
-    r'^(MCC-2026-\d{5}|APX-[A-Z0-9]{6})$',
-    caseSensitive: false,
-  );
+  static const _defaultMilestones = [
+    'Order Confirmed & Fitment Verified',
+    'Dispatched from Regional Hub',
+    'Customs Clearance (Phnom Penh)',
+    'Delivered / Workshop Installation',
+  ];
 
   @override
   void dispose() {
@@ -39,34 +45,86 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     super.dispose();
   }
 
-  void _lookupOrder() {
+  Future<void> _lookupOrder() async {
     final code = _trackingController.text.trim().toUpperCase();
-    if (!_trackingRegex.hasMatch(code)) {
+    if (code.isEmpty) {
       setState(() {
         _result = null;
-        _error = 'Enter a valid code (e.g. MCC-2026-10482 or APX-94821A)';
+        _error = 'Enter your order number (e.g. MCC-2026-10482)';
       });
       return;
     }
 
-    // Replace with live API lookup
     setState(() {
+      _isLoading = true;
       _error = null;
-      _result = _OrderStatus(
-        trackingId: code,
-        status: code.startsWith('APX')
-            ? 'Ready at Phnom Penh Partner Garage'
-            : 'In Air-Freight Transit (BKK → PNH)',
-        estimatedDelivery: 'Est. Arrival: 2–3 Business Days',
-        milestones: const [
-          'Order Confirmed & Fitment Verified',
-          'Dispatched from Regional Hub',
-          'Customs Clearance (Phnom Penh)',
-          'Delivered / Workshop Installation',
-        ],
-        completedSteps: code.startsWith('APX') ? 4 : 2,
-      );
     });
+
+    try {
+      final response = await ref.read(motocarApiProvider).trackOrder(code);
+      if (!mounted) return;
+      final data = response['data'];
+      final order = data is Map<String, dynamic> ? data : response;
+
+      final statusText =
+          (order['status'] ?? order['order_status'] ?? 'Processing')
+              .toString();
+      final eta =
+          (order['estimated_delivery'] ??
+                  order['eta'] ??
+                  'Est. Arrival: 2–3 Business Days')
+              .toString();
+
+      final rawMilestones = order['milestones'];
+      final milestones = rawMilestones is List && rawMilestones.isNotEmpty
+          ? rawMilestones.map((e) => e.toString()).toList(growable: false)
+          : _defaultMilestones;
+
+      final completedSteps = _resolveCompletedSteps(
+        statusText,
+        order['completed_steps'],
+        milestones.length,
+      );
+
+      setState(() {
+        _result = _OrderStatus(
+          trackingId:
+              (order['order_number'] ?? order['tracking_id'] ?? code)
+                  .toString(),
+          status: statusText,
+          estimatedDelivery: eta,
+          milestones: milestones,
+          completedSteps: completedSteps,
+        );
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _result = null;
+        _error = error.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  int _resolveCompletedSteps(String status, dynamic rawSteps, int maxSteps) {
+    if (rawSteps is num) {
+      return rawSteps.toInt().clamp(0, maxSteps);
+    }
+    final normalized = status.toLowerCase();
+    if (normalized.contains('deliver') || normalized.contains('complete')) {
+      return maxSteps;
+    }
+    if (normalized.contains('custom') || normalized.contains('ready')) {
+      return maxSteps >= 3 ? 3 : maxSteps;
+    }
+    if (normalized.contains('ship') ||
+        normalized.contains('transit') ||
+        normalized.contains('dispatch')) {
+      return maxSteps >= 2 ? 2 : maxSteps;
+    }
+    return 1;
   }
 
   @override
@@ -110,9 +168,15 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
           ),
           const SizedBox(height: 12),
           ElevatedButton.icon(
-            onPressed: _lookupOrder,
-            icon: const Icon(Icons.search),
-            label: const Text('Track Shipment'),
+            onPressed: _isLoading ? null : _lookupOrder,
+            icon: _isLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.search),
+            label: Text(_isLoading ? 'Tracking...' : 'Track Shipment'),
           ),
           const SizedBox(height: 24),
           if (_result != null)

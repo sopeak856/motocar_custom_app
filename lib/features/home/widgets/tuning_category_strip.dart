@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/router/app_routes.dart';
 import 'package:motocar_custom_app/core/theme/app_colors.dart';
 import 'package:motocar_custom_app/features/shop/providers/shop_provider.dart';
@@ -59,6 +60,7 @@ class TuningCategoryStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context)!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,8 +70,8 @@ class TuningCategoryStrip extends ConsumerWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Shop by Tuning Category',
+              Text(
+                l10n.shopTuningCategory,
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -81,8 +83,8 @@ class TuningCategoryStrip extends ConsumerWidget {
                   ref.read(selectedCategoryProvider.notifier).state = 'All';
                   context.go(AppRoutes.shop);
                 },
-                child: const Text(
-                  'View All',
+                child: Text(
+                  l10n.viewAll,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -103,6 +105,14 @@ class TuningCategoryStrip extends ConsumerWidget {
             separatorBuilder: (context, index) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final cat = categories[index];
+              final categoryName = switch (cat.id) {
+                'Exhaust Systems' => l10n.exhaustSystems,
+                'Forged Wheels' => l10n.forgedWheels,
+                'Coilovers & Bags' => l10n.coiloversAndBags,
+                'Big Brake Kits' => l10n.bigBrakeKits,
+                'Aero & Carbon' => l10n.aeroAndCarbon,
+                _ => cat.name,
+              };
 
               return InkWell(
                 onTap: () {
@@ -125,19 +135,29 @@ class TuningCategoryStrip extends ConsumerWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(cat.icon, color: AppColors.electricCyan, size: 22),
-                          const Icon(Icons.arrow_forward, size: 12, color: AppColors.textMuted),
+                          Icon(
+                            cat.icon,
+                            color: AppColors.electricCyan,
+                            size: 22,
+                          ),
+                          const Icon(
+                            Icons.arrow_forward,
+                            size: 12,
+                            color: AppColors.textMuted,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        cat.name,
+                        categoryName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: isDark ? AppColors.textPrimary : AppColors.textPrimaryLight,
+                          color: isDark
+                              ? AppColors.textPrimary
+                              : AppColors.textPrimaryLight,
                         ),
                       ),
                       Text(

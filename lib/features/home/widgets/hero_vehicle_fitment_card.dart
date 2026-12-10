@@ -1,18 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/router/app_routes.dart';
 import 'package:motocar_custom_app/core/theme/app_colors.dart';
 import 'package:motocar_custom_app/features/garage_fitment/models/garage_vehicle.dart';
 import 'package:motocar_custom_app/features/garage_fitment/providers/garage_fitment_provider.dart';
 import 'package:motocar_custom_app/features/shop/providers/shop_provider.dart';
 
-enum VehicleSegment {
-  all,
-  motorcycle,
-  car,
-  truck4x4,
-}
+enum VehicleSegment { all, motorcycle, car, truck4x4 }
 
 class HeroVehicleFitmentCard extends ConsumerStatefulWidget {
   const HeroVehicleFitmentCard({super.key});
@@ -22,9 +18,10 @@ class HeroVehicleFitmentCard extends ConsumerStatefulWidget {
       _HeroVehicleFitmentCardState();
 }
 
-class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard> {
+class _HeroVehicleFitmentCardState
+    extends ConsumerState<HeroVehicleFitmentCard> {
   VehicleSegment _selectedSegment = VehicleSegment.all;
-  String _selectedMake = 'All Makes';
+  String _selectedMake = '';
   String _selectedYear = '2024';
   late final TextEditingController _modelController;
 
@@ -33,13 +30,21 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
   List<String> get _makesForSegment {
     switch (_selectedSegment) {
       case VehicleSegment.motorcycle:
-        return ['All Makes', 'Honda', 'Yamaha', 'Kawasaki', 'Ducati', 'BMW Motorrad', 'KTM'];
+        return ['Honda', 'Yamaha', 'Kawasaki', 'Ducati', 'BMW Motorrad', 'KTM'];
       case VehicleSegment.car:
-        return ['All Makes', 'Toyota', 'Honda', 'Nissan', 'BMW', 'Porsche', 'Subaru'];
+        return ['Toyota', 'Honda', 'Nissan', 'BMW', 'Porsche', 'Subaru'];
       case VehicleSegment.truck4x4:
-        return ['All Makes', 'Ford', 'Toyota', 'Jeep', 'Isuzu', 'Mitsubishi'];
+        return ['Ford', 'Toyota', 'Jeep', 'Isuzu', 'Mitsubishi'];
       case VehicleSegment.all:
-        return ['All Makes', 'Honda', 'Ford', 'Toyota', 'BMW', 'Nissan', 'Kawasaki', 'Porsche'];
+        return [
+          'Honda',
+          'Ford',
+          'Toyota',
+          'BMW',
+          'Nissan',
+          'Kawasaki',
+          'Porsche',
+        ];
     }
   }
 
@@ -56,8 +61,10 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
   }
 
   void _onFindParts() {
-    final make = _selectedMake == 'All Makes' ? 'Honda' : _selectedMake;
-    final model = _modelController.text.trim().isEmpty ? 'CB650R' : _modelController.text.trim();
+    final make = _selectedMake.isEmpty ? 'Honda' : _selectedMake;
+    final model = _modelController.text.trim().isEmpty
+        ? 'CB650R'
+        : _modelController.text.trim();
     final year = int.tryParse(_selectedYear) ?? 2024;
 
     VehicleCategory cat = VehicleCategory.car;
@@ -90,6 +97,7 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context)!;
 
     return Stack(
       children: [
@@ -103,7 +111,8 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
               Image.network(
                 'https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1200&q=80',
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(color: AppColors.background),
+                errorBuilder: (context, error, stackTrace) =>
+                    Container(color: AppColors.background),
               ),
               Container(
                 decoration: BoxDecoration(
@@ -112,7 +121,9 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.black.withValues(alpha: 0.6),
-                      isDark ? AppColors.background.withValues(alpha: 0.95) : AppColors.backgroundLight.withValues(alpha: 0.95),
+                      isDark
+                          ? AppColors.background.withValues(alpha: 0.95)
+                          : AppColors.backgroundLight.withValues(alpha: 0.95),
                     ],
                   ),
                 ),
@@ -129,19 +140,22 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
             children: [
               // Badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.racingOrange.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: AppColors.racingOrange, width: 1),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.bolt, size: 14, color: AppColors.racingOrange),
                     SizedBox(width: 4),
                     Text(
-                      'PRECISION FITMENT GUARANTEED',
+                      l10n.fitmentBadge,
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -155,8 +169,8 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
               const SizedBox(height: 10),
 
               // Title
-              const Text(
-                'High Performance Parts\nTailored To Your Build',
+              Text(
+                l10n.heroHeadline,
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
@@ -166,12 +180,9 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Find 100% verified bolt-on exhausts, wheels, brakes & suspension.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
+              Text(
+                l10n.heroDescription,
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 18),
 
@@ -192,32 +203,34 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                       Container(
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          color: isDark ? AppColors.surfaceElevated : AppColors.surfaceElevatedLight,
+                          color: isDark
+                              ? AppColors.surfaceElevated
+                              : AppColors.surfaceElevatedLight,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: theme.dividerColor),
                         ),
                         child: Row(
                           children: [
                             _buildSegmentItem(
-                              label: 'All',
+                              label: l10n.allVehicles,
                               icon: Icons.grid_view_rounded,
                               segment: VehicleSegment.all,
                               isDark: isDark,
                             ),
                             _buildSegmentItem(
-                              label: 'Bikes',
+                              label: l10n.bikes,
                               icon: Icons.two_wheeler_rounded,
                               segment: VehicleSegment.motorcycle,
                               isDark: isDark,
                             ),
                             _buildSegmentItem(
-                              label: 'Cars',
+                              label: l10n.cars,
                               icon: Icons.directions_car_rounded,
                               segment: VehicleSegment.car,
                               isDark: isDark,
                             ),
                             _buildSegmentItem(
-                              label: '4x4',
+                              label: l10n.fourByFour,
                               icon: Icons.terrain_rounded,
                               segment: VehicleSegment.truck4x4,
                               isDark: isDark,
@@ -233,16 +246,39 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                           Expanded(
                             flex: 3,
                             child: DropdownButtonFormField<String>(
-                              initialValue: _makesForSegment.contains(_selectedMake) ? _selectedMake : 'All Makes',
-                              decoration: const InputDecoration(
-                                labelText: 'Make',
-                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              initialValue:
+                                  _makesForSegment.contains(_selectedMake)
+                                  ? _selectedMake
+                                  : '',
+                              decoration: InputDecoration(
+                                labelText: l10n.make,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
                               ),
-                              items: _makesForSegment
-                                  .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13))))
-                                  .toList(),
+                              items: [
+                                DropdownMenuItem(
+                                  value: '',
+                                  child: Text(
+                                    l10n.allMakes,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                                ..._makesForSegment.map(
+                                  (m) => DropdownMenuItem(
+                                    value: m,
+                                    child: Text(
+                                      m,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                ),
+                              ],
                               onChanged: (val) {
-                                if (val != null) setState(() => _selectedMake = val);
+                                if (val != null) {
+                                  setState(() => _selectedMake = val);
+                                }
                               },
                             ),
                           ),
@@ -251,15 +287,28 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                             flex: 2,
                             child: DropdownButtonFormField<String>(
                               initialValue: _selectedYear,
-                              decoration: const InputDecoration(
-                                labelText: 'Year',
-                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: InputDecoration(
+                                labelText: l10n.year,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
                               ),
                               items: _years
-                                  .map((y) => DropdownMenuItem(value: y, child: Text(y, style: const TextStyle(fontSize: 13))))
+                                  .map(
+                                    (y) => DropdownMenuItem(
+                                      value: y,
+                                      child: Text(
+                                        y,
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                    ),
+                                  )
                                   .toList(),
                               onChanged: (val) {
-                                if (val != null) setState(() => _selectedYear = val);
+                                if (val != null) {
+                                  setState(() => _selectedYear = val);
+                                }
                               },
                             ),
                           ),
@@ -271,11 +320,17 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                       TextField(
                         controller: _modelController,
                         style: const TextStyle(fontSize: 13),
-                        decoration: const InputDecoration(
-                          labelText: 'Model / Trim',
-                          hintText: 'e.g. CB650R, Ranger Raptor, Supra',
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          prefixIcon: Icon(Icons.drive_file_rename_outline, size: 18),
+                        decoration: InputDecoration(
+                          labelText: l10n.modelTrim,
+                          hintText: l10n.modelExample,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.drive_file_rename_outline,
+                            size: 18,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -286,8 +341,8 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                         height: 48,
                         child: ElevatedButton.icon(
                           icon: const Icon(Icons.search, size: 20),
-                          label: const Text(
-                            'Find Compatible Parts',
+                          label: Text(
+                            l10n.findCompatibleParts,
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
@@ -329,7 +384,7 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
           setState(() {
             _selectedSegment = segment;
             if (!_makesForSegment.contains(_selectedMake)) {
-              _selectedMake = 'All Makes';
+              _selectedMake = '';
             }
           });
         },
@@ -354,7 +409,11 @@ class _HeroVehicleFitmentCardState extends ConsumerState<HeroVehicleFitmentCard>
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  color: isSelected ? Colors.white : (isDark ? AppColors.textSecondary : AppColors.textSecondaryLight),
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark
+                            ? AppColors.textSecondary
+                            : AppColors.textSecondaryLight),
                 ),
               ),
             ],

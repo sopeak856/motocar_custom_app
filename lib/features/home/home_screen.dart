@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/router/app_routes.dart';
 import 'package:motocar_custom_app/core/theme/app_colors.dart';
 import 'package:motocar_custom_app/core/widgets/app_drawer.dart';
@@ -13,6 +14,8 @@ import 'package:motocar_custom_app/features/home/widgets/b2b_wholesale_banner.da
 import 'package:motocar_custom_app/features/home/widgets/hero_vehicle_fitment_card.dart';
 import 'package:motocar_custom_app/features/home/widgets/trust_stats_strip.dart';
 import 'package:motocar_custom_app/features/home/widgets/tuning_category_strip.dart';
+import 'package:motocar_custom_app/features/shop/data/product_repository.dart';
+import 'package:motocar_custom_app/features/shop/models/product_item.dart';
 import 'package:motocar_custom_app/features/shop/providers/shop_provider.dart';
 import 'package:motocar_custom_app/features/shop/widgets/product_card.dart';
 
@@ -23,13 +26,12 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedVehicle = ref.watch(selectedVehicleProvider);
     final cartItemCount = ref.watch(cartItemCountProvider);
-    final allProducts = ref.watch(allProductsProvider);
+    final productsAsync = ref.watch(apiProductsProvider);
     final garages = ref.watch(partnerGaragesProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
-    // Top 4 rated products for the 2-column grid
-    final topRatedProducts = allProducts.take(4).toList();
+    final colorScheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       drawer: const AppDrawer(),
@@ -39,7 +41,7 @@ class HomeScreen extends ConsumerWidget {
         leading: Builder(
           builder: (context) => IconButton(
             icon: const Icon(Icons.menu_rounded, size: 24),
-            tooltip: 'Open Menu & Settings',
+            tooltip: l10n.homeMenuTooltip,
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
@@ -59,7 +61,10 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.electricCyan.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(3),
@@ -88,9 +93,14 @@ class HomeScreen extends ConsumerWidget {
                 onTap: () => VehiclePickerBottomSheet.show(context),
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.surfaceElevated : AppColors.surfaceElevatedLight,
+                    color: isDark
+                        ? AppColors.surfaceElevated
+                        : AppColors.surfaceElevatedLight,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: selectedVehicle != null
@@ -123,14 +133,16 @@ class HomeScreen extends ConsumerWidget {
                         child: Text(
                           selectedVehicle != null
                               ? '${selectedVehicle.make} ${selectedVehicle.model}'
-                              : 'Select Vehicle',
+                              : l10n.selectVehicle,
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: selectedVehicle != null
-                                ? (isDark ? AppColors.textPrimary : AppColors.textPrimaryLight)
+                                ? (isDark
+                                      ? AppColors.textPrimary
+                                      : AppColors.textPrimaryLight)
                                 : AppColors.textMuted,
                           ),
                         ),
@@ -152,7 +164,7 @@ class HomeScreen extends ConsumerWidget {
           // Search Icon
           IconButton(
             icon: const Icon(Icons.search, size: 22),
-            tooltip: 'Search Parts',
+            tooltip: l10n.searchPartsTooltip,
             onPressed: () => context.go(AppRoutes.shop),
           ),
           // Cart Badge
@@ -161,13 +173,16 @@ class HomeScreen extends ConsumerWidget {
               isLabelVisible: cartItemCount > 0,
               label: Text(
                 '$cartItemCount',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 10,
+                ),
               ),
               backgroundColor: AppColors.racingOrange,
               textColor: Colors.white,
               child: const Icon(Icons.shopping_cart_outlined, size: 22),
             ),
-            tooltip: 'Cart',
+            tooltip: l10n.cartTooltip,
             onPressed: () => context.go(AppRoutes.cart),
           ),
           const SizedBox(width: 4),
@@ -177,27 +192,17 @@ class HomeScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           // 1. Full-bleed Hero + Vehicle Fitment Card (Segments, Make, Model, Year, Find CTA)
-          const SliverToBoxAdapter(
-            child: HeroVehicleFitmentCard(),
-          ),
+          const SliverToBoxAdapter(child: HeroVehicleFitmentCard()),
 
           // 2. 3-Column Trust Stats (5,200+, 45+, 100%)
-          const SliverToBoxAdapter(
-            child: TrustStatsStrip(),
-          ),
+          const SliverToBoxAdapter(child: TrustStatsStrip()),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 12),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
           // 3. Horizontal Tuning Category Strip
-          const SliverToBoxAdapter(
-            child: TuningCategoryStrip(),
-          ),
+          const SliverToBoxAdapter(child: TuningCategoryStrip()),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 24),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
           // 4. Section Header: 2-Column Top-Rated Product Cards
           SliverToBoxAdapter(
@@ -206,8 +211,8 @@ class HomeScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Top-Rated Performance Parts',
+                  Text(
+                    l10n.topRatedPerformanceParts,
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -219,8 +224,8 @@ class HomeScreen extends ConsumerWidget {
                       ref.read(selectedCategoryProvider.notifier).state = 'All';
                       context.go(AppRoutes.shop);
                     },
-                    child: const Text(
-                      'View All',
+                    child: Text(
+                      l10n.viewAll,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -233,32 +238,59 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 12),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
-          // 2-Column Product Cards Grid
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 0.72,
+          productsAsync.when(
+            data: (products) {
+              final topRatedProducts = List<ProductItem>.of(products)
+                ..sort((a, b) => b.rating.compareTo(a.rating));
+              final topFour = topRatedProducts.take(4).toList();
+              if (topFour.isEmpty) {
+                return SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(child: Text(l10n.noProductsAvailable)),
+                  ),
+                );
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.72,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    return ProductCard(product: topFour[index]);
+                  }, childCount: topFour.length),
+                ),
+              );
+            },
+            loading: () => const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
               ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  return ProductCard(product: topRatedProducts[index]);
-                },
-                childCount: topRatedProducts.length,
+            ),
+            error: (error, stackTrace) => SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(l10n.unableToLoadProducts(error.toString())),
+                    TextButton(
+                      onPressed: () => ref.invalidate(apiProductsProvider),
+                      child: Text(l10n.retry),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 28),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
 
           // 5. Section Header: Partner Garage Cards
           SliverToBoxAdapter(
@@ -267,8 +299,8 @@ class HomeScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Certified Partner Garages',
+                  Text(
+                    l10n.certifiedPartnerGarages,
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -277,12 +309,12 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   InkWell(
                     onTap: () => context.go(AppRoutes.garages),
-                    child: const Text(
-                      'All Garages',
+                    child: Text(
+                      l10n.allGarages,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.electricCyan,
+                        color: colorScheme.primary,
                       ),
                     ),
                   ),
@@ -291,46 +323,43 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 12),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
           // Partner Garage Cards List
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final garage = garages[index];
-                  return GarageCard(
-                    garage: garage,
-                    onBook: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Booking inquiry sent to ${garage.name}'),
-                          backgroundColor: AppColors.surfaceElevated,
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final garage = garages[index];
+                return GarageCard(
+                  garage: garage,
+                  onBook: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          l10n.bookingInquirySent(garage.name),
+                          style: TextStyle(color: colorScheme.onSurface),
                         ),
-                      );
-                    },
-                  );
-                },
-                childCount: garages.take(2).length,
-              ),
+                        backgroundColor: colorScheme.surfaceContainerHighest,
+                        behavior: SnackBarBehavior.floating,
+                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }, childCount: garages.take(2).length),
             ),
           ),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 12),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
           // 6. B2B Wholesale Banner
-          const SliverToBoxAdapter(
-            child: B2bWholesaleBanner(),
-          ),
+          const SliverToBoxAdapter(child: B2bWholesaleBanner()),
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 32),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 32)),
         ],
       ),
     );

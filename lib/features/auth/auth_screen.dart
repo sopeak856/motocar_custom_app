@@ -3,7 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers/auth_provider.dart';
 import 'widgets/auth_text_field.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/providers/account_mode_provider.dart';
+import '../../core/providers/app_state.dart'
+    show authTokenProvider, isLoggedInProvider;
+import '../../core/data/motocar_api.dart';
+import '../../core/data/session_storage.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_button.dart';
@@ -19,6 +24,8 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
+  final _accountScrollController = ScrollController();
+
   // Mode: 0 for Sign In, 1 for Register
   late int _authTabIndex;
 
@@ -26,30 +33,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   AccountMode _selectedRole = AccountMode.retailB2C;
 
   // Form Controllers
-  final _nameController = TextEditingController(text: 'Dara Samnang');
-  final _emailController = TextEditingController(
-    text: 'dara.customs@gmail.com',
-  );
-  final _phoneController = TextEditingController(text: '+855 12 888 999');
-  final _passwordController = TextEditingController(text: '••••••••');
-  final _confirmPasswordController = TextEditingController(text: '••••••••');
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   // B2C Specific Controller
-  final _vehicleController = TextEditingController(
-    text: 'Honda CB650R Neo Sports',
-  );
+  final _vehicleController = TextEditingController();
 
   // B2B Specific Controllers
-  final _companyController = TextEditingController(
-    text: 'Apex Precision Tuning Garage',
-  );
-  final _taxIdController = TextEditingController(text: 'KHM-TAX-2024-8891');
-  final _addressController = TextEditingController(
-    text: 'Street 598, Toul Kork, Phnom Penh',
-  );
-  final _bayCountController = TextEditingController(text: '4 Service Bays');
+  final _companyController = TextEditingController();
+  final _taxIdController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _bayCountController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -59,6 +59,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   @override
   void dispose() {
+    _accountScrollController.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
@@ -72,50 +73,120 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
-  void _fillDemoCredentials(AccountMode role) {
-    setState(() {
-      _selectedRole = role;
-      if (role == AccountMode.retailB2C) {
-        _nameController.text = 'Dara Samnang';
-        _emailController.text = 'dara.customs@gmail.com';
-        _phoneController.text = '+855 12 888 999';
-        _vehicleController.text = 'Honda CB650R Neo Sports';
-        _passwordController.text = 'password123';
-      } else {
-        _nameController.text = 'Vichet Sok (Workshop Director)';
-        _emailController.text = 'vichet@apex-tuning.kh';
-        _phoneController.text = '+855 23 881 992';
-        _companyController.text = 'Apex Precision Tuning Garage';
-        _taxIdController.text = 'KHM-TAX-2024-8891';
-        _addressController.text = 'Street 598, Toul Kork, Phnom Penh';
-        _bayCountController.text = '4 Service Bays';
-        _passwordController.text = 'workshop2026';
-      }
-    });
+  void _scrollToWishlist() {
+    if (!_accountScrollController.hasClients) return;
+    _accountScrollController.animateTo(
+      _accountScrollController.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+    );
   }
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     final isB2B = _selectedRole == AccountMode.wholesaleB2B;
+    final l10n = AppLocalizations.of(context)!;
 
-    ref
-        .read(authProvider.notifier)
-        .signIn(
-          email: _emailController.text.trim(),
-          name: isB2B
-              ? _nameController.text.trim()
-              : _nameController.text.trim(),
-          mode: _selectedRole,
-          companyName: isB2B ? _companyController.text.trim() : null,
-          taxId: isB2B ? _taxIdController.text.trim() : null,
+    if (_authTabIndex != 0) {
+      final registrationIsValid =
+          _nameController.text.trim().isNotEmpty &&
+          _emailController.text.trim().contains('@') &&
+          _phoneController.text.trim().length >= 8 &&
+          _passwordController.text.isNotEmpty &&
+          _passwordController.text == _confirmPasswordController.text &&
+          (!isB2B || _companyController.text.trim().isNotEmpty);
+      if (!registrationIsValid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Check the required fields and confirm your password.',
+            ),
+          ),
         );
+        return;
+      }
+
+      setState(() => _isSubmitting = true);
+      try {
+        final token = await ref
+            .read(motocarApiProvider)
+            .register(
+              name: _nameController.text.trim(),
+              email: _emailController.text.trim(),
+              phone: _phoneController.text,
+              password: _passwordController.text,
+              passwordConfirmation: _confirmPasswordController.text,
+              accountType: isB2B ? 'b2b' : 'b2c',
+              vehicleInterest: isB2B ? null : _vehicleController.text.trim(),
+              companyName: isB2B ? _companyController.text.trim() : null,
+              taxId: isB2B ? _taxIdController.text.trim() : null,
+              address: isB2B ? _addressController.text.trim() : null,
+              serviceBays: isB2B ? _bayCountController.text.trim() : null,
+            );
+        if (!mounted) return;
+        if (token != null) {
+          await saveAuthToken(token);
+          if (!mounted) return;
+          ref.read(authTokenProvider.notifier).state = token;
+          ref.read(accountModeProvider.notifier).setMode(_selectedRole);
+          ref.read(isLoggedInProvider.notifier).state = true;
+          _invalidateAccountData();
+          context.go(widget.redirectPath ?? AppRoutes.account);
+        } else {
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+          setState(() => _authTabIndex = 0);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Account created. Please sign in.')),
+          );
+        }
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
+      return;
+    }
+
+    if (!_emailController.text.trim().contains('@') ||
+        _passwordController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid email address and password.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final token = await ref
+          .read(motocarApiProvider)
+          .login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      await saveAuthToken(token);
+      if (!mounted) return;
+      ref.read(authTokenProvider.notifier).state = token;
+      ref.read(accountModeProvider.notifier).setMode(_selectedRole);
+      _invalidateAccountData();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      return;
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+    ref.read(isLoggedInProvider.notifier).state = true;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          isB2B
-              ? 'Signed in as Verified Wholesale Garage Partner'
-              : 'Signed in as Retail Enthusiast Driver',
-        ),
+        content: Text(isB2B ? l10n.signedInB2b : l10n.signedInB2c),
         backgroundColor: isB2B
             ? Theme.of(context).primaryColor
             : Theme.of(context).primaryColor,
@@ -126,31 +197,59 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (widget.redirectPath != null && widget.redirectPath!.isNotEmpty) {
       context.go(widget.redirectPath!);
     } else {
-      context.go(AppRoutes.home);
+      context.go(AppRoutes.account);
     }
+  }
+
+  void _invalidateAccountData() {
+    ref.invalidate(accountProfileProvider);
+    ref.invalidate(accountOrdersProvider);
+    ref.invalidate(accountWishlistProvider);
+    ref.read(wishlistActionProvider.notifier).clear();
   }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider);
+    final isAuthenticated =
+        user.isAuthenticated || ref.watch(isLoggedInProvider);
+    final apiProfile = isAuthenticated
+        ? ref.watch(accountProfileProvider).valueOrNull
+        : null;
+    final apiUser = apiProfile == null ? null : _profileRecord(apiProfile);
+    final profileName = user.isAuthenticated
+        ? user.name
+        : _profileName(apiUser) ?? AppLocalizations.of(context)!.motoCarMember;
+    final profileEmail = user.isAuthenticated && user.email.isNotEmpty
+        ? user.email
+        : _firstApiValue(apiUser, const ['email', 'email_address']) ??
+              AppLocalizations.of(context)!.signedInPhone;
     final isProtectedCartRedirect = widget.redirectPath == AppRoutes.cart;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isB2BSelected = _selectedRole == AccountMode.wholesaleB2B;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          user.isAuthenticated ? 'Account Profile' : 'MotoCar Access',
-        ),
+        title: Text(isAuthenticated ? l10n.accountProfile : l10n.motoCarAccess),
+        actions: [
+          if (isAuthenticated)
+            IconButton(
+              tooltip: 'Go to wishlist',
+              onPressed: _scrollToWishlist,
+              icon: const Icon(Icons.favorite_border),
+            ),
+        ],
       ),
       body: SingleChildScrollView(
+        controller: _accountScrollController,
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // If already authenticated: show rich profile card
-            if (user.isAuthenticated) ...[
+            if (isAuthenticated) ...[
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(22),
@@ -171,7 +270,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        user.name,
+                        profileName,
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
@@ -179,16 +278,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        user.email,
+                        profileEmail,
                         style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 13,
                         ),
                       ),
-                      if (user.companyName != null) ...[
+                      if (user.companyName != null ||
+                          _firstApiValue(apiUser, const ['company_name']) !=
+                              null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          '${user.companyName} • Tax ID: ${user.taxId ?? "Verified"}',
+                          '${user.companyName ?? _firstApiValue(apiUser, const ['company_name'])} • Tax ID: ${user.taxId ?? _firstApiValue(apiUser, const ['tax_id']) ?? l10n.certified}',
                           style: const TextStyle(
                             color: AppColors.electricCyan,
                             fontSize: 12,
@@ -229,8 +330,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             const SizedBox(width: 8),
                             Text(
                               user.isB2B
-                                  ? 'Active: B2B Wholesale Workshop Account'
-                                  : 'Active: B2C Retail Enthusiast Account',
+                                  ? l10n.activeB2bAccount
+                                  : l10n.activeB2cAccount,
                               style: TextStyle(
                                 color: user.isB2B
                                     ? AppColors.electricCyan
@@ -244,7 +345,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 24),
                       AppButton(
-                        label: 'View Cart & Custom Builds',
+                        label: l10n.viewCartBuilds,
                         icon: Icons.shopping_cart,
                         onPressed: () => context.go(AppRoutes.cart),
                       ),
@@ -257,8 +358,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         icon: const Icon(Icons.sync_alt, size: 18),
                         label: Text(
                           user.isB2B
-                              ? 'Switch to Retail B2C Mode'
-                              : 'Switch to Wholesale B2B Mode',
+                              ? l10n.switchRetailMode
+                              : l10n.switchWholesaleMode,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         onPressed: () {
@@ -267,17 +368,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 12),
                       AppButton(
-                        label: 'Log Out',
+                        label: l10n.logOut,
                         isSecondary: true,
                         icon: Icons.logout,
-                        onPressed: () {
+                        onPressed: () async {
+                          await clearAuthToken();
+                          if (!mounted) return;
                           ref.read(authProvider.notifier).signOut();
+                          ref.read(isLoggedInProvider.notifier).state = false;
+                          ref.read(authTokenProvider.notifier).state = null;
+                          _invalidateAccountData();
                         },
                       ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              const _AccountApiSection(),
             ] else ...[
               // Protected Cart Notice if redirected from /cart
               if (isProtectedCartRedirect) ...[
@@ -291,7 +399,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       color: AppColors.racingOrange.withValues(alpha: 0.4),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(
                         Icons.lock_outline,
@@ -304,7 +412,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Sign in to access your Cart',
+                              l10n.cartSignInTitle,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
@@ -313,7 +421,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Sign in or register to secure your saved garage fitments and checkout.',
+                              l10n.cartSignInSubtitle,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSecondary,
@@ -328,8 +436,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ],
 
               // 1. Role Segmented Switcher (Retail Customer B2C vs Wholesale Business B2B)
-              const Text(
-                'Select Your Account Type',
+              Text(
+                l10n.selectAccountType,
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
@@ -372,7 +480,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Retail Enthusiast',
+                              l10n.retailEnthusiast,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -383,8 +491,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            const Text(
-                              'Car & Bike Owners',
+                            Text(
+                              l10n.carBikeOwners,
                               style: TextStyle(
                                 fontSize: 10,
                                 color: AppColors.textMuted,
@@ -434,7 +542,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Wholesale Trade',
+                              l10n.wholesaleTrade,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -445,8 +553,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            const Text(
-                              'Garages & Speed Shops',
+                            Text(
+                              l10n.garagesSpeedShops,
                               style: TextStyle(
                                 fontSize: 10,
                                 color: AppColors.textMuted,
@@ -491,8 +599,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     Expanded(
                       child: Text(
                         isB2BSelected
-                            ? 'Wholesale Benefits: Up to 25% trade discounts, Net-30 credit terms & priority air freight.'
-                            : 'Retail Benefits: 100% Fitment Guarantee, certified garage installation & direct support.',
+                            ? l10n.wholesaleBenefits
+                            : l10n.retailBenefits,
                         style: TextStyle(
                           fontSize: 11,
                           height: 1.35,
@@ -533,7 +641,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            'Sign In',
+                            l10n.signIn,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
@@ -563,8 +671,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           child: Text(
                             isB2BSelected
-                                ? 'Register Garage'
-                                : 'Create Account',
+                                ? l10n.registerGarage
+                                : l10n.createAccount,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
@@ -591,19 +699,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 AuthTextField(
                   controller: _emailController,
                   label: isB2BSelected
-                      ? 'Workshop Business Email'
-                      : 'Email Address',
-                  hint: isB2BSelected
-                      ? 'garage@speedshop.kh'
-                      : 'name@example.com',
+                      ? l10n.workshopBusinessEmail
+                      : l10n.emailAddress,
+                  hint: isB2BSelected ? l10n.workshopEmailHint : l10n.emailHint,
                   prefixIcon: Icons.email_outlined,
                   keyboardType: TextInputType.emailAddress,
                 ),
                 const SizedBox(height: 14),
                 AuthTextField(
                   controller: _passwordController,
-                  label: 'Password',
-                  hint: 'Enter your password',
+                  label: l10n.password,
+                  hint: l10n.enterPassword,
                   prefixIcon: Icons.lock_outline,
                   obscureText: _obscurePassword,
                   suffixIcon: IconButton(
@@ -620,31 +726,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ),
                 const SizedBox(height: 10),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
-                      onPressed: () => _fillDemoCredentials(_selectedRole),
-                      child: Text(
-                        'Demo Quick-Fill (${isB2BSelected ? "B2B" : "B2C"})',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isB2BSelected
-                              ? AppColors.electricCyan
-                              : AppColors.racingOrange,
-                        ),
-                      ),
-                    ),
                     TextButton(
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('Password reset link sent!'),
+                            content: Text(
+                              'Password reset is not connected to the API yet.',
+                            ),
                           ),
                         );
                       },
-                      child: const Text(
-                        'Forgot Password?',
+                      child: Text(
+                        l10n.forgotPassword,
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
@@ -656,12 +751,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 const SizedBox(height: 16),
                 AppButton(
                   label: isB2BSelected
-                      ? 'Sign In to Trade Portal'
+                      ? l10n.signInTradePortal
                       : (isProtectedCartRedirect
-                            ? 'Sign In & Continue to Cart'
-                            : 'Sign In to MotoCar'),
+                            ? l10n.signInContinueCart
+                            : l10n.signInMotoCar),
                   icon: Icons.login,
-                  onPressed: _handleSubmit,
+                  onPressed: _isSubmitting ? null : _handleSubmit,
                 ),
               ] else ...[
                 // --- CREATE ACCOUNT / REGISTRATION FORM ---
@@ -669,66 +764,66 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   // B2B Specific Registration Fields
                   AuthTextField(
                     controller: _companyController,
-                    label: 'Workshop / Business Name',
-                    hint: 'e.g. Apex Precision Tuning Garage',
+                    label: l10n.workshopBusinessName,
+                    hint: l10n.workshopNameHint,
                     prefixIcon: Icons.business_outlined,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _taxIdController,
-                    label: 'Commercial Tax Patent / ID',
-                    hint: 'e.g. KHM-TAX-2024-8891',
+                    label: l10n.taxPatentId,
+                    hint: l10n.taxIdHint,
                     prefixIcon: Icons.badge_outlined,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _nameController,
-                    label: 'Authorized Contact Person',
-                    hint: 'Owner or Lead Technician Name',
+                    label: l10n.authorizedContact,
+                    hint: l10n.contactNameHint,
                     prefixIcon: Icons.person_outline,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _emailController,
-                    label: 'Commercial Email Address',
-                    hint: 'parts@yourgarage.com',
+                    label: l10n.commercialEmail,
+                    hint: l10n.commercialEmailHint,
                     prefixIcon: Icons.email_outlined,
                     keyboardType: TextInputType.emailAddress,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _addressController,
-                    label: 'Workshop Physical Address',
-                    hint: 'Street, District, City',
+                    label: l10n.workshopAddress,
+                    hint: l10n.workshopAddressHint,
                     prefixIcon: Icons.location_on_outlined,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _bayCountController,
-                    label: 'Service Bay Capacity',
-                    hint: 'e.g. 4 Vehicle Bays + 1 Dyno Cell',
+                    label: l10n.serviceBayCapacity,
+                    hint: l10n.bayCapacityHint,
                     prefixIcon: Icons.garage_outlined,
                   ),
                 ] else ...[
                   // B2C Specific Registration Fields
                   AuthTextField(
                     controller: _nameController,
-                    label: 'Full Name',
-                    hint: 'Enter your name',
+                    label: l10n.fullName,
+                    hint: l10n.enterNameHint,
                     prefixIcon: Icons.badge_outlined,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _emailController,
-                    label: 'Email Address',
-                    hint: 'name@example.com',
+                    label: l10n.emailAddress,
+                    hint: l10n.emailHint,
                     prefixIcon: Icons.email_outlined,
                     keyboardType: TextInputType.emailAddress,
                   ),
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _phoneController,
-                    label: 'Mobile Phone',
+                    label: l10n.mobilePhone,
                     hint: '+855 12 345 678',
                     prefixIcon: Icons.phone_outlined,
                     keyboardType: TextInputType.phone,
@@ -736,32 +831,32 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   const SizedBox(height: 14),
                   AuthTextField(
                     controller: _vehicleController,
-                    label: 'Primary Vehicle Make/Model',
-                    hint: 'e.g. Honda CB650R / Ford Raptor',
+                    label: l10n.primaryVehicle,
+                    hint: l10n.primaryVehicleHint,
                     prefixIcon: Icons.two_wheeler_outlined,
                   ),
                 ],
                 const SizedBox(height: 14),
                 AuthTextField(
                   controller: _passwordController,
-                  label: 'Password',
-                  hint: 'Min. 8 characters',
+                  label: l10n.password,
+                  hint: l10n.minimumPasswordHint,
                   prefixIcon: Icons.lock_outline,
                   obscureText: _obscurePassword,
                 ),
                 const SizedBox(height: 14),
                 AuthTextField(
                   controller: _confirmPasswordController,
-                  label: 'Confirm Password',
-                  hint: 'Re-enter password',
+                  label: l10n.confirmPassword,
+                  hint: l10n.reenterPassword,
                   prefixIcon: Icons.lock_outline,
                   obscureText: _obscurePassword,
                 ),
                 const SizedBox(height: 20),
                 AppButton(
                   label: isB2BSelected
-                      ? 'Submit Wholesale Partner Application'
-                      : 'Create Enthusiast Account',
+                      ? l10n.submitWholesaleApplication
+                      : l10n.createEnthusiastAccount,
                   icon: Icons.person_add_alt_1,
                   onPressed: _handleSubmit,
                 ),
@@ -774,4 +869,317 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
     );
   }
+}
+
+class _AccountApiSection extends ConsumerWidget {
+  const _AccountApiSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(accountProfileProvider);
+    final orders = ref.watch(accountOrdersProvider);
+    final wishlist = ref.watch(accountWishlistProvider);
+
+    return Column(
+      children: [
+        _AccountProfileCard(
+          value: profile,
+          onRefresh: () => ref.invalidate(accountProfileProvider),
+        ),
+        const SizedBox(height: 12),
+        _AccountListCard(
+          title: 'Order history',
+          icon: Icons.receipt_long_outlined,
+          value: orders,
+          onRefresh: () => ref.invalidate(accountOrdersProvider),
+          itemTitle: (item) =>
+              _firstApiValue(item, const [
+                'order_number',
+                'order_code',
+                'id',
+              ]) ??
+              'Order',
+          itemSubtitle: (item) => [
+            _firstApiValue(item, const ['status', 'order_status']),
+            _firstApiValue(item, const ['total', 'total_amount']),
+          ].whereType<String>().join(' · '),
+        ),
+        const SizedBox(height: 12),
+        _AccountListCard(
+          title: 'Wishlist',
+          icon: Icons.favorite_border,
+          value: wishlist,
+          onRefresh: () => ref.invalidate(accountWishlistProvider),
+          itemTitle: (item) {
+            final product = item['product'];
+            return _firstApiValue(
+                  product is Map<String, dynamic> ? product : item,
+                  const ['name', 'title', 'product_name'],
+                ) ??
+                'Saved product';
+          },
+          itemSubtitle: (item) {
+            final product = item['product'];
+            final record = product is Map<String, dynamic> ? product : item;
+            return [
+              _firstApiValue(record, const ['brand_name', 'brand']),
+              _firstApiValue(record, const ['category_name', 'category']),
+            ].whereType<String>().join(' · ');
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AccountProfileCard extends StatelessWidget {
+  const _AccountProfileCard({required this.value, required this.onRefresh});
+
+  final AsyncValue<Map<String, dynamic>> value;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.manage_accounts_outlined),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Account details',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh account details',
+                  onPressed: onRefresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            value.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (error, stackTrace) =>
+                  _ApiLoadError(message: error.toString(), onRetry: onRefresh),
+              data: (response) {
+                final record = _profileRecord(response);
+                final fields = <String, String?>{
+                  'Name': _profileName(record),
+                  'Email': _firstApiValue(record, const [
+                    'email',
+                    'email_address',
+                  ]),
+                  'Phone': _firstApiValue(record, const [
+                    'phone',
+                    'mobile',
+                    'phone_number',
+                    'mobile_number',
+                  ]),
+                  'Account type': _firstApiValue(record, const [
+                    'role',
+                    'type',
+                    'account_type',
+                  ]),
+                };
+                final visibleFields = fields.entries
+                    .where((entry) => entry.value != null)
+                    .toList();
+                if (visibleFields.isEmpty) {
+                  return const Text('Account details are not available.');
+                }
+                return Column(
+                  children: visibleFields
+                      .map(
+                        (entry) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(entry.key),
+                          subtitle: Text(entry.value!),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountListCard extends StatelessWidget {
+  const _AccountListCard({
+    required this.title,
+    required this.icon,
+    required this.value,
+    required this.onRefresh,
+    required this.itemTitle,
+    required this.itemSubtitle,
+  });
+
+  final String title;
+  final IconData icon;
+  final AsyncValue<List<Map<String, dynamic>>> value;
+  final VoidCallback onRefresh;
+  final String Function(Map<String, dynamic>) itemTitle;
+  final String Function(Map<String, dynamic>) itemSubtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh $title',
+                  onPressed: onRefresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            value.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (error, stackTrace) =>
+                  _ApiLoadError(message: error.toString(), onRetry: onRefresh),
+              data: (items) => items.isEmpty
+                  ? Text('No ${title.toLowerCase()} yet.')
+                  : Column(
+                      children: items
+                          .map(
+                            (item) => ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(itemTitle(item)),
+                              subtitle: itemSubtitle(item).isEmpty
+                                  ? null
+                                  : Text(itemSubtitle(item)),
+                            ),
+                          )
+                          .toList(),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ApiLoadError extends StatelessWidget {
+  const _ApiLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          message,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        TextButton(onPressed: onRetry, child: const Text('Try again')),
+      ],
+    );
+  }
+}
+
+String? _firstApiValue(Map<String, dynamic>? record, List<String> keys) {
+  if (record == null) return null;
+  for (final key in keys) {
+    final value = record[key];
+    if (value != null && value.toString().trim().isNotEmpty) {
+      return value.toString();
+    }
+  }
+  return null;
+}
+
+Map<String, dynamic> _profileRecord(Map<String, dynamic> response) {
+  const identityKeys = [
+    'name',
+    'full_name',
+    'first_name',
+    'email',
+    'email_address',
+    'phone',
+    'phone_number',
+    'mobile',
+    'mobile_number',
+    'role',
+    'account_type',
+  ];
+
+  Map<String, dynamic>? findRecord(
+    Map<String, dynamic> value, [
+    int depth = 0,
+  ]) {
+    if (depth > 6) return null;
+    if (_firstApiValue(value, identityKeys) != null) return value;
+
+    for (final key in const [
+      'user',
+      'customer',
+      'profile',
+      'account',
+      'data',
+      'result',
+    ]) {
+      final nested = value[key];
+      if (nested is Map<String, dynamic>) {
+        final record = findRecord(nested, depth + 1);
+        if (record != null) return record;
+      }
+    }
+    for (final nested in value.values) {
+      if (nested is Map<String, dynamic>) {
+        final record = findRecord(nested, depth + 1);
+        if (record != null) return record;
+      }
+    }
+    return null;
+  }
+
+  return findRecord(response) ?? response;
+}
+
+String? _profileName(Map<String, dynamic>? record) {
+  final name = _firstApiValue(record, const [
+    'name',
+    'full_name',
+    'fullName',
+    'username',
+  ]);
+  if (name != null) return name;
+  final firstName = _firstApiValue(record, const ['first_name', 'firstName']);
+  final lastName = _firstApiValue(record, const ['last_name', 'lastName']);
+  final combined = [firstName, lastName].whereType<String>().join(' ').trim();
+  return combined.isEmpty ? null : combined;
 }

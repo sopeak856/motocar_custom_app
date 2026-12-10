@@ -4,6 +4,7 @@ class AppRoutes {
   static const String productDetail = '/product/:id';
   static const String garages = '/garages';
   static const String track = '/track';
+  static const String account = '/account';
   static const String cart = '/cart';
   static const String auth = '/auth';
   static const String authLogin = '/auth/login';

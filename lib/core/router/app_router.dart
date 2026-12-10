@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/auth/login_screen.dart';
-import '../../features/auth/register_screen.dart';
+import '../../features/auth/auth_screen.dart';
 import '../../features/cart/cart_screen.dart';
 import '../../features/garages/garages_screen.dart';
 import '../../features/home/home_screen.dart';
@@ -11,22 +10,38 @@ import '../../features/product_detail/product_detail_screen.dart';
 import '../../features/shop/models/product_item.dart';
 import '../../features/shop/shop_screen.dart';
 import '../../features/track/track_screen.dart';
+import 'app_routes.dart';
+import '../providers/app_state.dart';
 import '../widgets/main_shell.dart';
-
-// Simple logged‑in state provider (can be replaced by a more complex auth provider)
-final isLoggedInProvider = StateProvider<bool>((ref) => false);
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final isLoggedIn = ref.watch(isLoggedInProvider);
+  final authRefreshListenable = ValueNotifier<bool>(
+    ref.read(isLoggedInProvider),
+  );
+  ref.listen<bool>(isLoggedInProvider, (_, isLoggedIn) {
+    authRefreshListenable.value = isLoggedIn;
+  });
 
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
+    refreshListenable: authRefreshListenable,
     initialLocation: '/',
     redirect: (context, state) {
+      final isAuthForm =
+          state.matchedLocation == '/auth/login' ||
+          state.matchedLocation == '/auth/register';
+      if (isAuthForm && ref.read(isLoggedInProvider)) {
+        final redirectTo = state.uri.queryParameters['redirect'];
+        if (redirectTo != null && redirectTo.startsWith('/')) {
+          return redirectTo;
+        }
+        return AppRoutes.account;
+      }
+
       final goingToCart = state.matchedLocation == '/cart';
-      if (goingToCart && !isLoggedIn) {
+      if (goingToCart && !ref.read(isLoggedInProvider)) {
         return '/auth/login?redirect=/cart';
       }
       return null;
@@ -77,12 +92,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          // Cart (protected)
+          // Account and cart
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/cart',
+                path: AppRoutes.account,
+                builder: (context, state) => const AuthScreen(),
+              ),
+              GoRoute(
+                path: AppRoutes.cart,
                 builder: (context, state) => const CartScreen(),
+              ),
+              GoRoute(
+                path: '/auth',
+                redirect: (context, state) => '/auth/login',
+              ),
+              GoRoute(
+                path: '/auth/login',
+                builder: (context, state) => AuthScreen(
+                  redirectPath: state.uri.queryParameters['redirect'],
+                  initialTabIndex: 0,
+                ),
+              ),
+              GoRoute(
+                path: '/auth/register',
+                builder: (context, state) => AuthScreen(
+                  redirectPath: state.uri.queryParameters['redirect'],
+                  initialTabIndex: 1,
+                ),
               ),
             ],
           ),
@@ -97,25 +134,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           final product = extra is ProductItem
               ? extra.toProduct()
-              : extra as Product;
-          return ProductDetailScreen(product: product);
+              : extra is Product
+              ? extra
+              : null;
+          return ProductDetailScreen(
+            slug: state.pathParameters['slug']!,
+            product: product,
+          );
         },
-      ),
-      GoRoute(path: '/auth', redirect: (context, state) => '/auth/login'),
-      GoRoute(
-        path: '/auth/login',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) =>
-            LoginScreen(redirectTo: state.uri.queryParameters['redirect']),
-      ),
-      GoRoute(
-        path: '/auth/register',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) =>
-            RegisterScreen(redirectTo: state.uri.queryParameters['redirect']),
       ),
     ],
   );
+
+  ref.onDispose(() {
+    router.dispose();
+    authRefreshListenable.dispose();
+  });
+
+  return router;
 });
 
 // Expose routerProvider for consumption in main.dart

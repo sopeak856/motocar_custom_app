@@ -1,10 +1,13 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/providers/app_state.dart';
 import '../../core/theme/app_colors.dart';
+import 'data/product_repository.dart';
 import 'models/product_item.dart';
+import 'widgets/product_image.dart';
+import 'widgets/wishlist_button.dart';
 
 enum ShopSortOption { featured, priceLowHigh, priceHighLow, topRated }
 
@@ -31,85 +34,6 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   final Set<String> _selectedCategories = {};
   final Set<String> _selectedBrands = {};
 
-  static const _categories = [
-    'Exhaust Systems',
-    'Performance Brakes',
-    'Suspension & Coilovers',
-    'Forged Wheels',
-    'Carbon Aerodynamics',
-  ];
-
-  static const _brands = [
-    'Akrapovič',
-    'Brembo',
-    'Öhlins',
-    'ForgedWorks',
-    'CarbonLab',
-  ];
-
-  // Replace with your API/repository data source
-  static const _catalog = <Product>[
-    Product(
-      slug: 'akrapovic-titanium-slip-on-cb650r',
-      title: 'Titanium Racing Slip-On Exhaust',
-      brand: 'Akrapovič',
-      category: 'Exhaust Systems',
-      vehicleType: 'Motorcycle',
-      compatibleMakes: ['Honda', 'Yamaha'],
-      retailPrice: 890,
-      originalPrice: 1050,
-      b2bPrice: 760,
-      rating: 4.9,
-      reviewCount: 42,
-      imageUrl:
-          'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
-    ),
-    Product(
-      slug: 'brembo-gp4-rs-monoblock-caliper',
-      title: 'GP4-RS Monoblock Caliper Kit',
-      brand: 'Brembo',
-      category: 'Performance Brakes',
-      vehicleType: 'Motorcycle',
-      compatibleMakes: ['Honda', 'Yamaha', 'Kawasaki'],
-      retailPrice: 740,
-      originalPrice: 820,
-      b2bPrice: 635,
-      rating: 4.8,
-      reviewCount: 29,
-      imageUrl:
-          'https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=800&q=80',
-    ),
-    Product(
-      slug: 'ohlins-ttx-gp-rear-shock',
-      title: 'TTX GP Twin-Tube Coilover Shock',
-      brand: 'Öhlins',
-      category: 'Suspension & Coilovers',
-      vehicleType: 'Car / 4x4',
-      compatibleMakes: ['Ford', 'Toyota'],
-      retailPrice: 1450,
-      b2bPrice: 1240,
-      rating: 5.0,
-      reviewCount: 18,
-      imageUrl:
-          'https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=800&q=80',
-    ),
-    Product(
-      slug: 'forgedworks-raptor-17-beadlock',
-      title: '17" Forged Beadlock Off-Road Wheel',
-      brand: 'ForgedWorks',
-      category: 'Forged Wheels',
-      vehicleType: 'Car / 4x4',
-      compatibleMakes: ['Ford', 'Toyota'],
-      retailPrice: 520,
-      originalPrice: 600,
-      b2bPrice: 440,
-      rating: 4.7,
-      reviewCount: 31,
-      imageUrl:
-          'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80',
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -124,13 +48,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     super.dispose();
   }
 
-  List<Product> _filteredProducts(GarageVehicle? selectedVehicle) {
+  List<ProductItem> _filteredProducts(
+    List<ProductItem> catalog,
+    GarageVehicle? selectedVehicle,
+  ) {
     final query = _searchQuery.trim().toLowerCase();
 
-    final list = _catalog.where((p) {
+    final list = catalog.where((p) {
       if (query.isNotEmpty &&
           !p.title.toLowerCase().contains(query) &&
-          !p.brand.toLowerCase().contains(query)) {
+          !p.brand.toLowerCase().contains(query) &&
+          !p.category.toLowerCase().contains(query) &&
+          !p.compatibleVehicles.any((v) => v.toLowerCase().contains(query))) {
         return false;
       }
       if (_selectedCategories.isNotEmpty &&
@@ -140,12 +69,23 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       if (_selectedBrands.isNotEmpty && !_selectedBrands.contains(p.brand)) {
         return false;
       }
-      if (selectedVehicle != null && p.vehicleType != selectedVehicle.type) {
+      if (selectedVehicle != null &&
+          p.compatibleVehicles.isNotEmpty &&
+          !p.compatibleVehicles.any(
+            (vehicle) => vehicle.toLowerCase().contains(
+              selectedVehicle.name.toLowerCase(),
+            ),
+          )) {
         return false;
       }
       if (widget.initialMake != null &&
           widget.initialMake!.isNotEmpty &&
-          !p.compatibleMakes.contains(widget.initialMake)) {
+          p.compatibleVehicles.isNotEmpty &&
+          !p.compatibleVehicles.any(
+            (vehicle) => vehicle.toLowerCase().contains(
+              widget.initialMake!.toLowerCase(),
+            ),
+          )) {
         return false;
       }
       return true;
@@ -153,9 +93,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 
     switch (_sortOption) {
       case ShopSortOption.priceLowHigh:
-        list.sort((a, b) => a.retailPrice.compareTo(b.retailPrice));
+        list.sort((a, b) => a.price.compareTo(b.price));
       case ShopSortOption.priceHighLow:
-        list.sort((a, b) => b.retailPrice.compareTo(a.retailPrice));
+        list.sort((a, b) => b.price.compareTo(a.price));
       case ShopSortOption.topRated:
         list.sort((a, b) => b.rating.compareTo(a.rating));
       case ShopSortOption.featured:
@@ -171,7 +111,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   Widget build(BuildContext context) {
     final selectedVehicle = ref.watch(selectedVehicleProvider);
     final accountMode = ref.watch(accountModeProvider);
-    final products = _filteredProducts(selectedVehicle);
+    final productsAsync = ref.watch(apiProductsProvider);
+    final categoriesAsync = ref.watch(apiCategoriesProvider);
+    final brandsAsync = ref.watch(apiBrandsProvider);
+    final catalog = productsAsync.valueOrNull ?? const <ProductItem>[];
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     final viewportWidth = MediaQuery.sizeOf(context).width;
 
     return SizedBox(
@@ -187,7 +132,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   controller: _searchController,
                   onChanged: (val) => setState(() => _searchQuery = val),
                   decoration: InputDecoration(
-                    hintText: 'Search exhausts, brakes, coilovers...',
+                    hintText: l10n.searchPlaceholder,
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -199,7 +144,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                           )
                         : null,
                     filled: true,
-                    fillColor: AppColors.cardSlate,
+                    fillColor: colorScheme.surface,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(
@@ -216,19 +161,56 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: OutlinedButton.icon(
-                          onPressed: _openFilterSheet,
+                          onPressed: () {
+                            if (categoriesAsync.hasError ||
+                                brandsAsync.hasError) {
+                              final error =
+                                  categoriesAsync.error ?? brandsAsync.error;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Unable to load filters: $error',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            final categories = categoriesAsync.valueOrNull;
+                            final brands = brandsAsync.valueOrNull;
+                            if (categories == null || brands == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Loading product filters...'),
+                                ),
+                              );
+                              return;
+                            }
+                            _openFilterSheet(
+                              catalog,
+                              _apiNames(categories, const [
+                                'name',
+                                'category_name',
+                                'title',
+                              ]),
+                              _apiNames(brands, const [
+                                'name',
+                                'brand_name',
+                                'title',
+                              ]),
+                            );
+                          },
                           style: OutlinedButton.styleFrom(
                             side: BorderSide(
                               color: _activeFilterCount > 0
                                   ? AppColors.racingOrange
-                                  : AppColors.borderSlate,
+                                  : colorScheme.outlineVariant,
                             ),
                           ),
                           icon: const Icon(Icons.tune, size: 18),
                           label: Text(
                             _activeFilterCount > 0
-                                ? 'Filters ($_activeFilterCount)'
-                                : 'Filters',
+                                ? l10n.filtersCount(_activeFilterCount)
+                                : l10n.filters,
                           ),
                         ),
                       ),
@@ -237,47 +219,47 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
-                        color: AppColors.cardSlate,
+                        color: colorScheme.surface,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.borderSlate),
+                        border: Border.all(color: colorScheme.outlineVariant),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<ShopSortOption>(
                           value: _sortOption,
-                          dropdownColor: AppColors.surfaceElevated,
+                          dropdownColor: colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(10),
-                          iconEnabledColor: AppColors.textSecondary,
-                          style: const TextStyle(
+                          iconEnabledColor: colorScheme.onSurfaceVariant,
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.textPrimary,
+                            color: colorScheme.onSurface,
                           ),
-                          items: const [
+                          items: [
                             DropdownMenuItem(
                               value: ShopSortOption.featured,
                               child: Text(
-                                'Sort: Featured',
-                                style: TextStyle(color: AppColors.textPrimary),
+                                l10n.sortFeatured,
+                                style: TextStyle(color: colorScheme.onSurface),
                               ),
                             ),
                             DropdownMenuItem(
                               value: ShopSortOption.priceLowHigh,
                               child: Text(
-                                'Price: Low to High',
-                                style: TextStyle(color: AppColors.textPrimary),
+                                l10n.priceLowToHigh,
+                                style: TextStyle(color: colorScheme.onSurface),
                               ),
                             ),
                             DropdownMenuItem(
                               value: ShopSortOption.priceHighLow,
                               child: Text(
-                                'Price: High to Low',
-                                style: TextStyle(color: AppColors.textPrimary),
+                                l10n.priceHighToLow,
+                                style: TextStyle(color: colorScheme.onSurface),
                               ),
                             ),
                             DropdownMenuItem(
                               value: ShopSortOption.topRated,
                               child: Text(
-                                'Top Rated',
-                                style: TextStyle(color: AppColors.textPrimary),
+                                l10n.topRated,
+                                style: TextStyle(color: colorScheme.onSurface),
                               ),
                             ),
                           ],
@@ -295,8 +277,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 
           // 2-Column Product Grid
           Expanded(
-            child: products.isEmpty
-                ? Center(
+            child: productsAsync.when(
+              data: (items) {
+                final products = _filteredProducts(items, selectedVehicle);
+                if (products.isEmpty) {
+                  return Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -306,7 +291,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                           color: Colors.grey,
                         ),
                         const SizedBox(height: 8),
-                        const Text('No matching parts found'),
+                        Text(l10n.noMatchingParts),
                         TextButton(
                           onPressed: () {
                             _searchController.clear();
@@ -316,44 +301,71 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                               _selectedBrands.clear();
                             });
                           },
-                          child: const Text('Reset Filters'),
+                          child: Text(l10n.resetFilters),
                         ),
                       ],
                     ),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.64,
-                        ),
-                    itemCount: products.length,
-                    itemBuilder: (context, index) => _ProductGridCard(
-                      product: products[index],
+                  );
+                }
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.64,
+                  ),
+                  itemCount: products.length,
+                  itemBuilder: (context, index) {
+                    final product = products[index];
+                    return _ProductGridCard(
+                      product: product.toProduct(),
                       isB2B: accountMode == AccountMode.wholesaleB2B,
                       onTap: () => context.push(
-                        '/product/${products[index].slug}',
-                        extra: products[index],
+                        '/product/${product.slug ?? product.id}',
+                        extra: product.toProduct(),
                       ),
-                    ),
+                    );
+                  },
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, stackTrace) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.unableToLoadProducts(error.toString())),
+                      TextButton(
+                        onPressed: () => ref.invalidate(apiProductsProvider),
+                        child: Text(l10n.retry),
+                      ),
+                    ],
                   ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  void _openFilterSheet() {
+  void _openFilterSheet(
+    List<ProductItem> catalog,
+    List<String> categories,
+    List<String> brands,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     final tempCategories = Set<String>.from(_selectedCategories);
     final tempBrands = Set<String>.from(_selectedBrands);
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.cardSlate,
+      backgroundColor: colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -371,8 +383,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Filter Parts',
+                      Text(
+                        l10n.filterParts,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -383,34 +395,35 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                           tempCategories.clear();
                           tempBrands.clear();
                         }),
-                        child: const Text('Clear All'),
+                        child: Text(l10n.clearAll),
                       ),
                     ],
                   ),
-                  const Divider(color: AppColors.borderSlate),
+                  Divider(color: Theme.of(ctx).dividerColor),
                   Expanded(
                     child: ListView(
                       controller: scrollController,
                       children: [
-                        const Text(
-                          'Categories',
+                        Text(
+                          l10n.categories,
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: _categories.map((cat) {
-                            final count = _catalog
+                          children: categories.map((cat) {
+                            final selected = tempCategories.contains(cat);
+                            final count = catalog
                                 .where((p) => p.category == cat)
                                 .length;
-                            final selected = tempCategories.contains(cat);
                             return FilterChip(
                               label: Text('$cat ($count)'),
                               selected: selected,
-                              selectedColor: AppColors.racingOrange.withValues(
-                                alpha: 0.25,
+                              selectedColor: colorScheme.primary.withValues(
+                                alpha: 0.16,
                               ),
+                              checkmarkColor: colorScheme.primary,
                               onSelected: (val) => setSheetState(() {
                                 val
                                     ? tempCategories.add(cat)
@@ -420,17 +433,17 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                           }).toList(),
                         ),
                         const SizedBox(height: 20),
-                        const Text(
-                          'Brands',
+                        Text(
+                          l10n.brands,
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 4),
-                        ..._brands.map(
+                        ...brands.map(
                           (brand) => CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(brand),
                             value: tempBrands.contains(brand),
-                            activeColor: AppColors.racingOrange,
+                            activeColor: colorScheme.primary,
                             onChanged: (val) => setSheetState(() {
                               (val ?? false)
                                   ? tempBrands.add(brand)
@@ -454,7 +467,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                       });
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Apply Filters'),
+                    child: Text(l10n.applyFilters),
                   ),
                 ],
               ),
@@ -464,6 +477,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       ),
     );
   }
+}
+
+List<String> _apiNames(List<Map<String, dynamic>> values, List<String> keys) {
+  final names = <String>{};
+  for (final item in values) {
+    for (final key in keys) {
+      final value = item[key];
+      if (value != null && value.toString().trim().isNotEmpty) {
+        names.add(value.toString().trim());
+        break;
+      }
+    }
+  }
+  return names.toList()..sort();
 }
 
 class _ProductGridCard extends StatelessWidget {
@@ -481,6 +508,7 @@ class _ProductGridCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final activePrice = isB2B ? product.b2bPrice : product.retailPrice;
     final discount = product.discountPercent;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -494,12 +522,10 @@ class _ProductGridCard extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: 1.15,
-                  child: CachedNetworkImage(
+                  child: ProductImage(
                     imageUrl: product.imageUrl,
+                    category: product.category,
                     fit: BoxFit.cover,
-                    placeholder: (_, _) =>
-                        Container(color: AppColors.obsidianBg),
-                    errorWidget: (_, _, _) => const Icon(Icons.broken_image),
                   ),
                 ),
                 if (discount != null)
@@ -525,27 +551,37 @@ class _ProductGridCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.obsidianBg.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: AppColors.electricCyan),
-                    ),
-                    child: Text(
-                      product.vehicleType == 'Motorcycle' ? 'MOTO' : 'AUTO',
-                      style: const TextStyle(
-                        color: AppColors.electricCyan,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+                if (product.vehicleType != 'Vehicle')
+                  Positioned(
+                    top: 46,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: colorScheme.outlineVariant),
+                      ),
+                      child: Text(
+                        product.vehicleType == 'Motorcycle' ? 'MOTO' : 'AUTO',
+                        style: TextStyle(
+                          color: colorScheme.onSurface,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
+                  ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: WishlistButton(
+                    productId: product.productId ?? product.slug,
+                    slug: product.slug,
+                    overlay: true,
                   ),
                 ),
               ],
@@ -559,8 +595,8 @@ class _ProductGridCard extends StatelessWidget {
                   children: [
                     Text(
                       product.brand.toUpperCase(),
-                      style: const TextStyle(
-                        color: AppColors.electricCyan,
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                       ),
@@ -586,9 +622,9 @@ class _ProductGridCard extends StatelessWidget {
                         const SizedBox(width: 3),
                         Text(
                           '${product.rating} (${product.reviewCount})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -608,21 +644,33 @@ class _ProductGridCard extends StatelessWidget {
                         ),
                         if (isB2B) ...[
                           const SizedBox(width: 4),
-                          const Text(
-                            'B2B',
-                            style: TextStyle(
-                              color: AppColors.emerald,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.secondary.withValues(
+                                alpha: 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'B2B',
+                              style: TextStyle(
+                                color: colorScheme.secondary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ] else if (product.originalPrice != null) ...[
                           const SizedBox(width: 6),
                           Text(
                             '\$${product.originalPrice!.toStringAsFixed(0)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: Colors.grey,
+                              color: colorScheme.onSurfaceVariant,
                               decoration: TextDecoration.lineThrough,
                             ),
                           ),

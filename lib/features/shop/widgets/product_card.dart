@@ -5,9 +5,10 @@ import '../models/product_item.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/app_cached_image.dart';
 import '../../../core/widgets/app_badge.dart';
 import '../../../core/router/app_routes.dart';
+import 'product_image.dart';
+import 'wishlist_button.dart';
 
 class ProductCard extends ConsumerWidget {
   final ProductItem product;
@@ -23,7 +24,7 @@ class ProductCard extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push(
-          AppRoutes.productDetailPath(product.id),
+          AppRoutes.productDetailPath(product.slug ?? product.id),
           extra: product.toProduct(),
         ),
         child: Column(
@@ -31,11 +32,13 @@ class ProductCard extends ConsumerWidget {
           children: [
             Stack(
               children: [
-                AppCachedImage(
-                  imageUrl: product.imageUrl,
+                SizedBox(
                   height: 140,
                   width: double.infinity,
-                  fit: BoxFit.cover,
+                  child: ProductImage(
+                    imageUrl: product.imageUrl,
+                    category: product.category,
+                  ),
                 ),
                 // Emerald (#10B981) for Fitment Certified
                 Positioned(
@@ -45,10 +48,19 @@ class ProductCard extends ConsumerWidget {
                       ? AppBadge.fitmentCertified()
                       : AppBadge.universal(),
                 ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: WishlistButton(
+                    productId: product.id,
+                    slug: product.slug ?? product.id,
+                    overlay: true,
+                  ),
+                ),
                 // Electric Cyan (#06B6D4) for CUSTOM/AUTO or B2B badges
                 if (isB2B)
                   Positioned(
-                    top: 8,
+                    top: 48,
                     right: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -72,7 +84,7 @@ class ProductCard extends ConsumerWidget {
                 else
                   // Crimson (#EF4444) for discount pills
                   Positioned(
-                    top: 8,
+                    top: 48,
                     right: 8,
                     child: AppBadge.discount(text: '-15% OFF'),
                   ),

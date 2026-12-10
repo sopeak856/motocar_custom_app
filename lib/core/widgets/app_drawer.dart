@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/l10n/l10n.dart';
 import 'package:motocar_custom_app/core/providers/account_mode_provider.dart';
 import 'package:motocar_custom_app/core/router/app_routes.dart';
@@ -37,7 +38,9 @@ class AppDrawer extends ConsumerWidget {
                     radius: 24,
                     backgroundColor: AppColors.racingOrange,
                     child: Icon(
-                      user.isAuthenticated ? Icons.person : Icons.directions_car,
+                      user.isAuthenticated
+                          ? Icons.person
+                          : Icons.directions_car,
                       color: Colors.white,
                       size: 26,
                     ),
@@ -59,9 +62,13 @@ class AppDrawer extends ConsumerWidget {
                             const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 1),
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
                               decoration: BoxDecoration(
-                                color: AppColors.electricCyan.withValues(alpha: 0.2),
+                                color: AppColors.electricCyan.withValues(
+                                  alpha: 0.2,
+                                ),
                                 borderRadius: BorderRadius.circular(3),
                               ),
                               child: const Text(
@@ -80,7 +87,9 @@ class AppDrawer extends ConsumerWidget {
                           user.isAuthenticated ? user.name : 'Guest Driver',
                           style: TextStyle(
                             fontSize: 13,
-                            color: isDark ? AppColors.textSecondary : AppColors.textSecondaryLight,
+                            color: isDark
+                                ? AppColors.textSecondary
+                                : AppColors.textSecondaryLight,
                           ),
                         ),
                       ],
@@ -98,11 +107,16 @@ class AppDrawer extends ConsumerWidget {
                   // --- SECTION 1: ACCOUNT MODE (B2C / B2B) ---
                   _buildSectionHeader('CUSTOMER / WORKSHOP MODE'),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: isDark ? AppColors.surfaceElevated : AppColors.surfaceElevatedLight,
+                        color: isDark
+                            ? AppColors.surfaceElevated
+                            : AppColors.surfaceElevatedLight,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: theme.dividerColor),
                       ),
@@ -115,13 +129,19 @@ class AppDrawer extends ConsumerWidget {
                               Row(
                                 children: [
                                   Icon(
-                                    isB2B ? Icons.business_center : Icons.person,
+                                    isB2B
+                                        ? Icons.business_center
+                                        : Icons.person,
                                     size: 18,
-                                    color: isB2B ? AppColors.electricCyan : AppColors.racingOrange,
+                                    color: isB2B
+                                        ? AppColors.electricCyan
+                                        : AppColors.racingOrange,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    isB2B ? 'B2B Garage Wholesale' : 'B2C Retail Customer',
+                                    isB2B
+                                        ? 'B2B Garage Wholesale'
+                                        : 'B2C Retail Customer',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
@@ -135,7 +155,11 @@ class AppDrawer extends ConsumerWidget {
                                 onChanged: (val) {
                                   ref
                                       .read(accountModeProvider.notifier)
-                                      .setMode(val ? AccountMode.wholesaleB2B : AccountMode.retailB2C);
+                                      .setMode(
+                                        val
+                                            ? AccountMode.wholesaleB2B
+                                            : AccountMode.retailB2C,
+                                      );
                                 },
                               ),
                             ],
@@ -146,7 +170,9 @@ class AppDrawer extends ConsumerWidget {
                                 : 'Standard retail parts and individual driver pricing.',
                             style: TextStyle(
                               fontSize: 11,
-                              color: isDark ? AppColors.textMuted : AppColors.textMutedLight,
+                              color: isDark
+                                  ? AppColors.textMuted
+                                  : AppColors.textMutedLight,
                             ),
                           ),
                         ],
@@ -163,10 +189,23 @@ class AppDrawer extends ConsumerWidget {
                       isDark ? Icons.dark_mode : Icons.light_mode,
                       color: isDark ? AppColors.racingOrange : AppColors.amber,
                     ),
-                    title: const Text('Dark Mode Palette', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    title: const Text(
+                      'Dark Mode Palette',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     subtitle: Text(
-                      isDark ? 'Obsidian (#070A10) Dark Mode' : 'Clean Slate Light Mode',
-                      style: TextStyle(fontSize: 11, color: isDark ? AppColors.textMuted : AppColors.textMutedLight),
+                      isDark
+                          ? 'Obsidian (#070A10) Dark Mode'
+                          : 'Clean Slate Light Mode',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? AppColors.textMuted
+                            : AppColors.textMutedLight,
+                      ),
                     ),
                     trailing: Switch(
                       value: isDark,
@@ -180,9 +219,12 @@ class AppDrawer extends ConsumerWidget {
                   const SizedBox(height: 10),
 
                   // --- SECTION 3: LANGUAGE / LOCALIZATION (KH / EN / ZH) ---
-                  _buildSectionHeader('LANGUAGE / ភាសា'),
+                  _buildSectionHeader(AppLocalizations.of(context)!.language),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
                     child: Row(
                       children: [
                         _buildLangChip(
@@ -221,24 +263,42 @@ class AppDrawer extends ConsumerWidget {
                   // --- SECTION 4: QUICK NAVIGATION ---
                   _buildSectionHeader('SHORTCUTS'),
                   ListTile(
-                    leading: const Icon(Icons.garage_outlined, color: AppColors.electricCyan),
-                    title: const Text('Saved Garage Vehicles', style: TextStyle(fontSize: 14)),
+                    leading: const Icon(
+                      Icons.garage_outlined,
+                      color: AppColors.electricCyan,
+                    ),
+                    title: const Text(
+                      'Saved Garage Vehicles',
+                      style: TextStyle(fontSize: 14),
+                    ),
                     onTap: () {
                       Navigator.pop(context);
                       context.push(AppRoutes.garageFitment);
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.track_changes_outlined, color: AppColors.racingOrange),
-                    title: const Text('Live Custom Build Tracking', style: TextStyle(fontSize: 14)),
+                    leading: const Icon(
+                      Icons.track_changes_outlined,
+                      color: AppColors.racingOrange,
+                    ),
+                    title: const Text(
+                      'Live Custom Build Tracking',
+                      style: TextStyle(fontSize: 14),
+                    ),
                     onTap: () {
                       Navigator.pop(context);
                       context.go(AppRoutes.track);
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.storefront_outlined, color: AppColors.emerald),
-                    title: const Text('Performance Shop', style: TextStyle(fontSize: 14)),
+                    leading: const Icon(
+                      Icons.storefront_outlined,
+                      color: AppColors.emerald,
+                    ),
+                    title: const Text(
+                      'Performance Shop',
+                      style: TextStyle(fontSize: 14),
+                    ),
                     onTap: () {
                       Navigator.pop(context);
                       context.go(AppRoutes.shop);
@@ -246,8 +306,12 @@ class AppDrawer extends ConsumerWidget {
                   ),
                   ListTile(
                     leading: const Icon(Icons.account_circle_outlined),
-                    title: Text(user.isAuthenticated ? 'Account Profile' : 'Sign In / Register',
-                        style: const TextStyle(fontSize: 14)),
+                    title: Text(
+                      user.isAuthenticated
+                          ? 'Account Profile'
+                          : 'Sign In / Register',
+                      style: const TextStyle(fontSize: 14),
+                    ),
                     onTap: () {
                       Navigator.pop(context);
                       context.push(AppRoutes.auth);
@@ -264,7 +328,9 @@ class AppDrawer extends ConsumerWidget {
                 'MotoCar Custom Mobile v1.0.0',
                 style: TextStyle(
                   fontSize: 11,
-                  color: isDark ? AppColors.textMuted : AppColors.textMutedLight,
+                  color: isDark
+                      ? AppColors.textMuted
+                      : AppColors.textMutedLight,
                 ),
               ),
             ),
@@ -306,7 +372,11 @@ class AppDrawer extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.racingOrange : (isDark ? AppColors.surfaceElevated : AppColors.surfaceElevatedLight),
+            color: isSelected
+                ? AppColors.racingOrange
+                : (isDark
+                      ? AppColors.surfaceElevated
+                      : AppColors.surfaceElevatedLight),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isSelected ? AppColors.racingOrange : Colors.transparent,
@@ -322,7 +392,11 @@ class AppDrawer extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : (isDark ? AppColors.textSecondary : AppColors.textSecondaryLight),
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark
+                            ? AppColors.textSecondary
+                            : AppColors.textSecondaryLight),
                 ),
               ),
             ],

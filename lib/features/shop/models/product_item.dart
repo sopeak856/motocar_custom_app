@@ -2,6 +2,8 @@ import '../../../core/widgets/app_badge.dart';
 
 class Product {
   final String slug;
+  final String? productId;
+  final String? description;
   final String title;
   final String brand;
   final String category;
@@ -14,9 +16,12 @@ class Product {
   final int reviewCount;
   final bool inStock;
   final String imageUrl;
+  final List<String> images;
 
   const Product({
     required this.slug,
+    this.productId,
+    this.description,
     required this.title,
     required this.brand,
     required this.category,
@@ -29,7 +34,10 @@ class Product {
     required this.reviewCount,
     this.inStock = true,
     required this.imageUrl,
+    this.images = const [],
   });
+
+  List<String> get galleryImages => images.isEmpty ? [imageUrl] : images;
 
   int? get discountPercent {
     if (originalPrice == null || originalPrice! <= retailPrice) return null;
@@ -39,6 +47,7 @@ class Product {
 
 class ProductItem {
   final String id;
+  final String? slug;
   final String title;
   final String brand;
   final String category;
@@ -58,6 +67,7 @@ class ProductItem {
 
   const ProductItem({
     required this.id,
+    this.slug,
     required this.title,
     required this.brand,
     required this.category,
@@ -76,9 +86,67 @@ class ProductItem {
     this.freightNotes,
   });
 
+  factory ProductItem.fromApiJson(
+    Map<String, dynamic> json, {
+    required Uri baseUri,
+  }) {
+    final rawId = json['id'];
+    final rawName = json['name'];
+    if (rawId == null || rawName is! String || rawName.trim().isEmpty) {
+      throw const FormatException('Product is missing its id or name.');
+    }
+
+    final price = _apiNumber(json['b2c_price'], field: 'b2c_price');
+    final rawImages = json['images'];
+    final images = rawImages is List
+        ? rawImages
+              .map((image) {
+                if (image is String) return image;
+                if (image is Map<String, dynamic>) {
+                  return image['url'] ?? image['image_url'] ?? image['path'];
+                }
+                return null;
+              })
+              .whereType<String>()
+              .map((image) => _resolveApiImage(image, baseUri))
+              .toList(growable: false)
+        : const <String>[];
+    final compatibleVehicles = switch (json['compatible_vehicles']) {
+      final List values => values.whereType<String>().toList(growable: false),
+      _ => const <String>[],
+    };
+    final thumbnail = json['thumbnail']?.toString() ?? '';
+
+    return ProductItem(
+      id: rawId.toString(),
+      slug: _apiText(json['slug'], fallback: rawId.toString()),
+      title: rawName.trim(),
+      brand: _apiText(json['brand_name'], fallback: 'Unknown brand'),
+      category: _apiText(json['category_name'], fallback: 'Other'),
+      price: price,
+      b2bPrice: _apiOptionalNumber(json['b2b_price']) ?? price,
+      msrp: _apiOptionalNumber(json['compare_at_price']),
+      rating: _apiOptionalNumber(json['rating_average']) ?? 0,
+      reviewCount: _apiOptionalInt(json['rating_count']) ?? 0,
+      imageUrl: _resolveApiImage(thumbnail, baseUri),
+      images: images,
+      compatibleVehicles: compatibleVehicles,
+      description: _apiText(
+        json['description'] ?? json['short_description'],
+        fallback: '',
+      ),
+      fitmentType: compatibleVehicles.isEmpty
+          ? FitmentBadgeType.universal
+          : FitmentBadgeType.guaranteed,
+      inStock: (_apiOptionalInt(json['stock_quantity']) ?? 0) > 0,
+    );
+  }
+
   Product toProduct() {
     return Product(
-      slug: id,
+      slug: slug ?? id,
+      productId: id,
+      description: description,
       title: title,
       brand: brand,
       category: category,
@@ -91,6 +159,7 @@ class ProductItem {
       reviewCount: reviewCount,
       inStock: inStock,
       imageUrl: imageUrl,
+      images: images,
     );
   }
 
@@ -108,4 +177,40 @@ class ProductItem {
       (vehicle) => vehicle.toLowerCase().contains(vehicleQuery.toLowerCase()),
     );
   }
+}
+
+double _apiNumber(Object? value, {required String field}) {
+  final number = _apiOptionalNumber(value);
+  if (number == null) {
+    throw FormatException('Product is missing a valid $field.');
+  }
+  return number;
+}
+
+double? _apiOptionalNumber(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
+int? _apiOptionalInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value);
+  return null;
+}
+
+String _apiText(Object? value, {required String fallback}) {
+  if (value is String && value.trim().isNotEmpty) return value.trim();
+  return fallback;
+}
+
+String _resolveApiImage(String path, Uri baseUri) {
+  if (path.isEmpty) return '';
+  final uri = Uri.tryParse(path);
+  if (uri == null) return baseUri.resolve(path).toString();
+  if (uri.scheme == 'http' && uri.host == baseUri.host) {
+    return uri.replace(scheme: 'https').toString();
+  }
+  return uri.hasScheme ? uri.toString() : baseUri.resolveUri(uri).toString();
 }

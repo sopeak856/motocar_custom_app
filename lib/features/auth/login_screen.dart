@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/app_state.dart';
+import '../../core/data/motocar_api.dart';
+import '../../core/data/session_storage.dart';
 import '../../core/theme/app_colors.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -15,24 +17,44 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   AccountMode _selectedRole = AccountMode.retailB2C;
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
-    _phoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    ref.read(accountModeProvider.notifier).state = _selectedRole;
-    ref.read(isLoggedInProvider.notifier).state = true;
-    context.go(widget.redirectTo ?? '/');
+    setState(() => _isSubmitting = true);
+    try {
+      final token = await ref
+          .read(motocarApiProvider)
+          .login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      await saveAuthToken(token);
+      if (!mounted) return;
+      ref.read(authTokenProvider.notifier).state = token;
+      ref.read(accountModeProvider.notifier).state = _selectedRole;
+      ref.read(isLoggedInProvider.notifier).state = true;
+      context.go(widget.redirectTo ?? '/');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -85,18 +107,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 20),
 
-              // +855 Phone Field
+              // Account email
               TextFormField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
-                  labelText: 'Phone Number',
-                  prefixText: '+855 ',
-                  hintText: '12 345 678',
+                  labelText: 'Email Address',
                   border: OutlineInputBorder(),
                 ),
-                validator: (v) => (v == null || v.trim().length < 8)
-                    ? 'Enter a valid Cambodia phone number'
+                validator: (v) => (v == null || !v.trim().contains('@'))
+                    ? 'Enter a valid email address'
                     : null,
               ),
               const SizedBox(height: 14),
@@ -124,9 +144,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 20),
 
               ElevatedButton(
-                onPressed: _submit,
+                onPressed: _isSubmitting ? null : _submit,
                 child: Text(
-                  _selectedRole == AccountMode.wholesaleB2B
+                  _isSubmitting
+                      ? 'Signing in...'
+                      : _selectedRole == AccountMode.wholesaleB2B
                       ? 'Sign In as B2B Partner'
                       : 'Sign In',
                 ),

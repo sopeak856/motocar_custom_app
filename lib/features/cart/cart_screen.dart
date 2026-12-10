@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/providers/app_state.dart';
+import 'providers/cart_provider.dart';
+import '../../core/data/motocar_api.dart';
+import '../../core/data/session_storage.dart';
+import '../../core/providers/app_state.dart'
+    show authTokenProvider, isLoggedInProvider;
 import '../../core/theme/app_colors.dart';
-
 
 enum PaymentMethod { bakongKhqr, abaPay }
 
@@ -16,17 +19,7 @@ class CartScreen extends ConsumerStatefulWidget {
 
 class _CartScreenState extends ConsumerState<CartScreen> {
   PaymentMethod _paymentMethod = PaymentMethod.bakongKhqr;
-
-  void _updateItem(int index, CartItem updated) {
-    final list = [...ref.read(cartProvider)];
-    list[index] = updated;
-    ref.read(cartProvider.notifier).state = list;
-  }
-
-  void _removeItem(int index) {
-    final list = [...ref.read(cartProvider)]..removeAt(index);
-    ref.read(cartProvider.notifier).state = list;
-  }
+  bool _isSubmittingOrder = false;
 
   @override
   Widget build(BuildContext context) {
@@ -66,12 +59,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
     }
 
+    final colorScheme = Theme.of(context).colorScheme;
     final partsSubtotal = items.fold<double>(
       0,
-      (sum, item) => sum + (item.unitPrice * item.quantity),
+      (sum, item) => sum + item.basePrice * item.quantity,
     );
-    final installCount =
-        items.where((item) => item.includePhnomPenhInstall).length;
+    final installCount = items
+        .where((item) => item.hasCertifiedInstallation)
+        .fold<int>(0, (count, item) => count + item.quantity);
     final installTotal = installCount * 25.0;
     final grandTotal = partsSubtotal + installTotal;
 
@@ -93,8 +88,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               const SizedBox(height: 4),
               Text(
                 '${items.length} ${items.length == 1 ? 'Item' : 'Items'} Ready for Checkout',
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 14),
 
@@ -116,7 +113,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    item.title,
+                                    item.product.title,
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -134,9 +131,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                               ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.delete_outline,
-                                  color: Colors.grey),
-                              onPressed: () => _removeItem(index),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.grey,
+                              ),
+                              onPressed: () => ref
+                                  .read(cartProvider.notifier)
+                                  .removeItem(item.product.id),
                             ),
                           ],
                         ),
@@ -146,61 +147,56 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             // Quantity Stepper
                             Container(
                               decoration: BoxDecoration(
-                                color: AppColors.obsidianBg,
+                                color: colorScheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(8),
-                                border:
-                                    Border.all(color: AppColors.borderSlate),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.remove, size: 16),
+                                    icon: Icon(
+                                      Icons.remove,
+                                      size: 16,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                     onPressed: item.quantity > 1
-                                        ? () => _updateItem(
-                                              index,
-                                              CartItem(
-                                                slug: item.slug,
-                                                title: item.title,
-                                                unitPrice: item.unitPrice,
-                                                quantity: item.quantity - 1,
-                                                includePhnomPenhInstall: item
-                                                    .includePhnomPenhInstall,
-                                              ),
-                                            )
+                                        ? () => ref
+                                              .read(cartProvider.notifier)
+                                              .decrement(item.product.id)
                                         : null,
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 8),
+                                      horizontal: 8,
+                                    ),
                                     child: Text(
                                       '${item.quantity}',
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.bold),
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.add, size: 16),
-                                    onPressed: () => _updateItem(
-                                      index,
-                                      CartItem(
-                                        slug: item.slug,
-                                        title: item.title,
-                                        unitPrice: item.unitPrice,
-                                        quantity: item.quantity + 1,
-                                        includePhnomPenhInstall:
-                                            item.includePhnomPenhInstall,
-                                      ),
+                                    icon: Icon(
+                                      Icons.add,
+                                      size: 16,
+                                      color: colorScheme.onSurfaceVariant,
                                     ),
+                                    onPressed: () => ref
+                                        .read(cartProvider.notifier)
+                                        .increment(item.product.id),
                                   ),
                                 ],
                               ),
                             ),
                             const Spacer(),
                             Text(
-                              '\$${item.lineTotal.toStringAsFixed(0)}',
+                              '\$${item.totalPrice.toStringAsFixed(0)}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -208,26 +204,28 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             ),
                           ],
                         ),
-                        const Divider(height: 20, color: AppColors.borderSlate),
+                        Divider(height: 20, color: colorScheme.outlineVariant),
                         CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           activeColor: AppColors.racingOrange,
-                          value: item.includePhnomPenhInstall,
-                          onChanged: (val) => _updateItem(
-                            index,
-                            CartItem(
-                              slug: item.slug,
-                              title: item.title,
-                              unitPrice: item.unitPrice,
+                          value: item.hasCertifiedInstallation,
+                          onChanged: (val) {
+                            final notifier = ref.read(cartProvider.notifier);
+                            notifier.removeItem(item.product.id);
+                            notifier.addItem(
+                              item.product,
+                              item.isB2B,
                               quantity: item.quantity,
-                              includePhnomPenhInstall: val ?? false,
-                            ),
-                          ),
+                              hasCertifiedInstallation: val ?? false,
+                            );
+                          },
                           title: const Text(
                             'Phnom Penh Certified Installation (+\$25)',
                             style: TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -262,10 +260,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         'Instant scan with any Cambodian banking app',
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
-                      secondary: const Icon(Icons.qr_code_2,
-                          color: AppColors.crimson),
+                      secondary: const Icon(
+                        Icons.qr_code_2,
+                        color: AppColors.crimson,
+                      ),
                     ),
-                    const Divider(height: 1, color: AppColors.borderSlate),
+                    Divider(height: 1, color: colorScheme.outlineVariant),
                     RadioListTile<PaymentMethod>(
                       value: PaymentMethod.abaPay,
                       groupValue: _paymentMethod,
@@ -281,8 +281,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         'Deep-link directly to ABA Mobile',
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
-                      secondary: const Icon(Icons.account_balance_wallet,
-                          color: AppColors.electricCyan),
+                      secondary: const Icon(
+                        Icons.account_balance_wallet,
+                        color: AppColors.electricCyan,
+                      ),
                     ),
                   ],
                 ),
@@ -305,7 +307,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         'Phnom Penh Installation ($installCount × \$25)',
                         '\$${installTotal.toStringAsFixed(0)}',
                       ),
-                      const Divider(height: 20, color: AppColors.borderSlate),
+                      Divider(height: 20, color: colorScheme.outlineVariant),
                       _SummaryRow(
                         'Total Due',
                         '\$${grandTotal.toStringAsFixed(0)}',
@@ -322,9 +324,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         // Sticky Checkout Button
         Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          decoration: const BoxDecoration(
-            color: AppColors.cardSlate,
-            border: Border(top: BorderSide(color: AppColors.borderSlate)),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
           ),
           child: SafeArea(
             top: false,
@@ -350,7 +352,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardSlate,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           _paymentMethod == PaymentMethod.bakongKhqr
               ? 'Scan Bakong KHQR'
@@ -393,17 +395,65 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              ref.read(cartProvider.notifier).state = const [];
-              Navigator.pop(ctx);
-              context.go('/track');
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Order $trackingCode confirmed!'),
-                ),
-              );
-            },
-            child: const Text('Confirm Payment'),
+            onPressed: _isSubmittingOrder
+                ? null
+                : () async {
+                    setState(() => _isSubmittingOrder = true);
+                    try {
+                      final result = await ref
+                          .read(motocarApiProvider)
+                          .createOrder(
+                            items: ref.read(cartProvider),
+                            paymentMethod:
+                                _paymentMethod == PaymentMethod.bakongKhqr
+                                ? 'khqr'
+                                : 'aba_pay',
+                          );
+                      if (!mounted || !ctx.mounted) return;
+                      final data = result['data'];
+                      final order = data is Map<String, dynamic>
+                          ? data
+                          : result;
+                      final orderNumber =
+                          order['order_number'] ??
+                          order['order_code'] ??
+                          order['id'] ??
+                          trackingCode;
+                      ref.read(cartProvider.notifier).clear();
+                      Navigator.pop(ctx);
+                      context.go('/track');
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Order $orderNumber submitted successfully.',
+                          ),
+                        ),
+                      );
+                    } catch (error) {
+                      if (!mounted) return;
+                      if (error is MotocarApiException &&
+                          error.statusCode == 401) {
+                        await clearAuthToken();
+                        if (!mounted || !ctx.mounted) return;
+                        ref.read(authTokenProvider.notifier).state = null;
+                        ref.read(isLoggedInProvider.notifier).state = false;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Your session expired. Please sign in again.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(error.toString())));
+                    } finally {
+                      if (mounted) setState(() => _isSubmittingOrder = false);
+                    }
+                  },
+            child: Text(_isSubmittingOrder ? 'Submitting...' : 'Confirm Order'),
           ),
         ],
       ),
