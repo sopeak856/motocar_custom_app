@@ -31,6 +31,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/.dart_defines.local.json
 /coverage/
 
 # Symbolication related
@@ -43,3 +44,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+/android/app/motocar-release.jks
+/.release-signing.local.json

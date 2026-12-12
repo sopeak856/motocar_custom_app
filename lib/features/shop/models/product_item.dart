@@ -1,5 +1,7 @@
 import '../../../core/widgets/app_badge.dart';
 
+const _productImageSiteUri = 'https://moto-car-custom-ten.vercel.app/';
+
 class Product {
   final String slug;
   final String? productId;
@@ -115,7 +117,12 @@ class ProductItem {
       final List values => values.whereType<String>().toList(growable: false),
       _ => const <String>[],
     };
-    final thumbnail = json['thumbnail']?.toString() ?? '';
+    final thumbnail = _apiImageValue(
+      json['thumbnail'] ??
+          json['thumbnail_url'] ??
+          json['image_url'] ??
+          json['image'],
+    );
 
     return ProductItem(
       id: rawId.toString(),
@@ -209,8 +216,20 @@ String _resolveApiImage(String path, Uri baseUri) {
   if (path.isEmpty) return '';
   final uri = Uri.tryParse(path);
   if (uri == null) return baseUri.resolve(path).toString();
+  if (!uri.hasScheme && uri.path.startsWith('/images/')) {
+    return Uri.parse(_productImageSiteUri).resolveUri(uri).toString();
+  }
   if (uri.scheme == 'http' && uri.host == baseUri.host) {
     return uri.replace(scheme: 'https').toString();
   }
   return uri.hasScheme ? uri.toString() : baseUri.resolveUri(uri).toString();
+}
+
+String _apiImageValue(Object? value) {
+  if (value is String) return value.trim();
+  if (value is Map<String, dynamic>) {
+    final path = value['url'] ?? value['image_url'] ?? value['path'];
+    return path is String ? path.trim() : '';
+  }
+  return '';
 }

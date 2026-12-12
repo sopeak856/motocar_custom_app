@@ -246,6 +246,9 @@ class _HeroVehicleFitmentCardState
                           Expanded(
                             flex: 3,
                             child: DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              menuMaxHeight: MediaQuery.sizeOf(context).height * 0.45,
+                              borderRadius: BorderRadius.circular(12),
                               initialValue:
                                   _makesForSegment.contains(_selectedMake)
                                   ? _selectedMake
@@ -286,6 +289,9 @@ class _HeroVehicleFitmentCardState
                           Expanded(
                             flex: 2,
                             child: DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              menuMaxHeight: MediaQuery.sizeOf(context).height * 0.45,
+                              borderRadius: BorderRadius.circular(12),
                               initialValue: _selectedYear,
                               decoration: InputDecoration(
                                 labelText: l10n.year,

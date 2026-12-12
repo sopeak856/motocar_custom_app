@@ -7,6 +7,15 @@ import '../../features/cart/models/cart_item.dart';
 import '../../features/shop/data/product_repository.dart';
 import '../providers/app_state.dart' show authTokenProvider;
 
+const abaPayApiKey = String.fromEnvironment(
+  'ABA_PAY_API_KEY',
+  defaultValue: 'apw_live_48bdac5addc5d543c23a45c3e3a468c79be9d649',
+);
+const abaPayApiBaseUrl = String.fromEnvironment(
+  'ABA_PAY_API_BASE_URL',
+  defaultValue: 'https://abapay-auto-payment.onrender.com/api/v1/',
+);
+
 final motocarApiProvider = Provider<MotocarApi>((ref) {
   return MotocarApi(
     client: ref.watch(productHttpClientProvider),
@@ -131,9 +140,7 @@ class MotocarApi {
     }
     final response = await _client
         .delete(
-          _baseUri.resolve(
-            'api/v1/account/orders/${Uri.encodeComponent(id)}',
-          ),
+          _baseUri.resolve('api/v1/account/orders/${Uri.encodeComponent(id)}'),
           headers: _headers(authenticated: true),
         )
         .timeout(const Duration(seconds: 20));
@@ -170,6 +177,14 @@ class MotocarApi {
   Future<Map<String, dynamic>> createOrder({
     required List<CartItem> items,
     required String paymentMethod,
+    required String recipientName,
+    required String deliveryPhone,
+    required String houseNumber,
+    required String street,
+    required String province,
+    required String landmark,
+    required String deliveryPartner,
+    required double deliveryFee,
   }) async {
     final response = await _client
         .post(
@@ -186,7 +201,64 @@ class MotocarApi {
                 )
                 .toList(),
             'payment_method': paymentMethod,
+            'recipient_name': recipientName,
+            'delivery_phone': deliveryPhone,
+            'shipping_province': province,
+            'shipping_address': [
+              houseNumber,
+              street,
+              landmark,
+              province,
+            ].where((part) => part.trim().isNotEmpty).join(', '),
+            'delivery_partner': deliveryPartner,
+            'delivery_fee': deliveryFee,
           }),
+        )
+        .timeout(const Duration(seconds: 20));
+    return _decodeResponse(response);
+  }
+
+  Future<Map<String, dynamic>> createAbaPayment({
+    required String amount,
+    required String orderId,
+  }) async {
+    if (abaPayApiKey.isEmpty) {
+      throw const MotocarApiException(
+        'ABA Pay is not configured. Set ABA_PAY_API_KEY in the build environment.',
+      );
+    }
+    final response = await _client
+        .post(
+          Uri.parse(abaPayApiBaseUrl).resolve('payments'),
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'X-API-Key': abaPayApiKey,
+          },
+          body: jsonEncode({'amount': amount, 'order_id': orderId}),
+        )
+        .timeout(const Duration(seconds: 25));
+    return _decodeResponse(response);
+  }
+
+  Future<Map<String, dynamic>> checkAbaPayment(
+    String sessionId, {
+    String? statusUrl,
+  }) async {
+    if (abaPayApiKey.isEmpty) {
+      throw const MotocarApiException('ABA Pay is not configured.');
+    }
+    final endpoint = statusUrl == null || statusUrl.isEmpty
+        ? Uri.parse(
+            abaPayApiBaseUrl,
+          ).resolve('payments/${Uri.encodeComponent(sessionId)}')
+        : Uri.parse(statusUrl);
+    final response = await _client
+        .get(
+          endpoint.hasScheme
+              ? endpoint
+              : Uri.parse(abaPayApiBaseUrl).resolveUri(endpoint),
+          headers: {'Accept': 'application/json', 'X-API-Key': abaPayApiKey},
         )
         .timeout(const Duration(seconds: 20));
     return _decodeResponse(response);
@@ -224,7 +296,11 @@ class MotocarApi {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (response.statusCode >= 500) {
-        final serverMessage = body['message']?.toString() ?? '';
+        final serverMessage =
+            body['message']?.toString() ??
+            body['error']?.toString() ??
+            body['detail']?.toString() ??
+            '';
         final column = RegExp(
           "column '([^']+)'",
           caseSensitive: false,
@@ -236,7 +312,8 @@ class MotocarApi {
           );
         }
         throw MotocarApiException(
-          'The server could not complete the request. Please try again later.',
+          'Order API failed (HTTP ${response.statusCode}). '
+          '${serverMessage.isNotEmpty ? serverMessage : 'Please try again later.'}',
           statusCode: response.statusCode,
         );
       }

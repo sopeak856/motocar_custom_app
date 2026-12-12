@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers/cart_provider.dart';
+import '../../core/data/aba_payment_events.dart';
 import '../../core/data/motocar_api.dart';
 import '../../core/data/session_storage.dart';
 import '../../core/providers/app_state.dart'
@@ -9,7 +13,110 @@ import '../../core/providers/app_state.dart'
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 
-enum PaymentMethod { bakongKhqr, abaPay }
+enum DeliveryPartner { vireakBuntham, jnt }
+
+const _cambodianProvinces = [
+  'Phnom Penh',
+  'Banteay Meanchey',
+  'Battambang',
+  'Kampong Cham',
+  'Kampong Chhnang',
+  'Kampong Speu',
+  'Kampong Thom',
+  'Kampot',
+  'Kandal',
+  'Kep',
+  'Koh Kong',
+  'Kratie',
+  'Mondulkiri',
+  'Oddar Meanchey',
+  'Pailin',
+  'Preah Sihanouk',
+  'Preah Vihear',
+  'Prey Veng',
+  'Pursat',
+  'Ratanakiri',
+  'Siem Reap',
+  'Stung Treng',
+  'Svay Rieng',
+  'Takeo',
+  'Tbong Khmum',
+];
+
+const _deliveryFees = <DeliveryPartner, double>{
+  DeliveryPartner.vireakBuntham: 3.00,
+  DeliveryPartner.jnt: 2.00,
+};
+
+String _paymentStatusFrom(dynamic value) {
+  if (value is Map) {
+    for (final key in const [
+      'payment_status',
+      'paymentStatus',
+      'transaction_status',
+      'transactionStatus',
+    ]) {
+      final candidate = value[key];
+      if (candidate is String && candidate.trim().isNotEmpty) {
+        return candidate.trim().toLowerCase().replaceAll(
+          RegExp(r'[\s-]+'),
+          '_',
+        );
+      }
+    }
+    for (final key in const ['data', 'payment', 'transaction', 'result']) {
+      if (value.containsKey(key)) {
+        final nestedStatus = _paymentStatusFrom(value[key]);
+        if (nestedStatus.isNotEmpty) return nestedStatus;
+      }
+    }
+    for (final key in const ['status', 'state']) {
+      final candidate = value[key];
+      if (candidate is String && candidate.trim().isNotEmpty) {
+        return candidate.trim().toLowerCase().replaceAll(
+          RegExp(r'[\s-]+'),
+          '_',
+        );
+      }
+    }
+    for (final nested in value.values) {
+      final status = _paymentStatusFrom(nested);
+      if (status.isNotEmpty) return status;
+    }
+  } else if (value is List) {
+    for (final nested in value) {
+      final status = _paymentStatusFrom(nested);
+      if (status.isNotEmpty) return status;
+    }
+  }
+  return '';
+}
+
+bool _isPaidStatus(String status) => const {
+  'paid',
+  'success',
+  'successful',
+  'completed',
+  'complete',
+  'verified',
+  'captured',
+  'payment_success',
+  'payment_successful',
+  'payment_completed',
+  'paid_successfully',
+  'approved',
+  'confirmed',
+}.contains(status);
+
+bool _isFailedStatus(String status) => const {
+  'failed',
+  'expired',
+  'cancelled',
+  'canceled',
+  'rejected',
+  'declined',
+  'payment_failed',
+}.contains(status);
 
 class CartScreen extends ConsumerStatefulWidget {
   const CartScreen({super.key});
@@ -19,8 +126,26 @@ class CartScreen extends ConsumerStatefulWidget {
 }
 
 class _CartScreenState extends ConsumerState<CartScreen> {
-  PaymentMethod _paymentMethod = PaymentMethod.bakongKhqr;
+  final _deliveryFormKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _houseController = TextEditingController();
+  final _streetController = TextEditingController();
+  final _landmarkController = TextEditingController();
+  String _province = _cambodianProvinces.first;
+  DeliveryPartner _deliveryPartner = DeliveryPartner.vireakBuntham;
   bool _isSubmittingOrder = false;
+  bool _paymentConfirmed = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _houseController.dispose();
+    _streetController.dispose();
+    _landmarkController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +194,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         .where((item) => item.hasCertifiedInstallation)
         .fold<int>(0, (count, item) => count + item.quantity);
     final installTotal = installCount * 25.0;
-    final grandTotal = partsSubtotal + installTotal;
+    final deliveryFee = _deliveryFees[_deliveryPartner]!;
+    final grandTotal = partsSubtotal + installTotal + deliveryFee;
 
     return Column(
       children: [
@@ -237,57 +363,33 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
               const SizedBox(height: 8),
 
-              // Payment Method Selection (Bakong KHQR / ABA PAY)
+              _buildDeliverySection(colorScheme),
+              const SizedBox(height: 16),
+
+              // ABA Pay KHQR checkout
               const Text(
                 'Payment Method',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               Card(
-                child: Column(
-                  children: [
-                    RadioListTile<PaymentMethod>(
-                      value: PaymentMethod.bakongKhqr,
-                      groupValue: _paymentMethod,
-                      activeColor: AppColors.racingOrange,
-                      onChanged: (val) {
-                        if (val != null) setState(() => _paymentMethod = val);
-                      },
-                      title: const Text(
-                        'Bakong KHQR',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: const Text(
-                        'Instant scan with any Cambodian banking app',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      secondary: const Icon(
-                        Icons.qr_code_2,
-                        color: AppColors.crimson,
-                      ),
-                    ),
-                    Divider(height: 1, color: colorScheme.outlineVariant),
-                    RadioListTile<PaymentMethod>(
-                      value: PaymentMethod.abaPay,
-                      groupValue: _paymentMethod,
-                      activeColor: AppColors.racingOrange,
-                      onChanged: (val) {
-                        if (val != null) setState(() => _paymentMethod = val);
-                      },
-                      title: const Text(
-                        'ABA PAY',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: const Text(
-                        'Deep-link directly to ABA Mobile',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      secondary: const Icon(
-                        Icons.account_balance_wallet,
-                        color: AppColors.electricCyan,
-                      ),
-                    ),
-                  ],
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.qr_code_2,
+                    color: AppColors.crimson,
+                  ),
+                  title: const Text(
+                    'ABA PAY · KHQR',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Scan and pay securely with ABA or another supported banking app.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  trailing: const Icon(
+                    Icons.verified_outlined,
+                    color: AppColors.racingOrange,
+                  ),
                 ),
               ),
 
@@ -307,6 +409,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       _SummaryRow(
                         'Phnom Penh Installation ($installCount × \$25)',
                         '\$${installTotal.toStringAsFixed(0)}',
+                      ),
+                      const SizedBox(height: 8),
+                      _SummaryRow(
+                        '${_deliveryName(_deliveryPartner)} delivery',
+                        '\$${deliveryFee.toStringAsFixed(2)}',
                       ),
                       Divider(height: 20, color: colorScheme.outlineVariant),
                       _SummaryRow(
@@ -332,11 +439,19 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           child: SafeArea(
             top: false,
             child: ElevatedButton(
-              onPressed: () => _handleCheckout(context, grandTotal),
+              onPressed: _isSubmittingOrder
+                  ? null
+                  : _paymentConfirmed
+                  ? () => _submitPaidOrder(context)
+                  : () => _handleCheckout(context, grandTotal),
               child: Text(
-                _paymentMethod == PaymentMethod.bakongKhqr
-                    ? 'Pay \$${grandTotal.toStringAsFixed(0)} via Bakong KHQR'
-                    : 'Pay \$${grandTotal.toStringAsFixed(0)} via ABA PAY',
+                _isSubmittingOrder
+                    ? (_paymentConfirmed
+                          ? 'Submitting your order…'
+                          : 'Connecting to ABA PAY…')
+                    : (_paymentConfirmed
+                          ? 'Complete order · Payment received'
+                          : 'Pay \$${grandTotal.toStringAsFixed(2)} · ABA KHQR'),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
@@ -346,119 +461,541 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
-  void _handleCheckout(BuildContext context, double total) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          _paymentMethod == PaymentMethod.bakongKhqr
-              ? 'Scan Bakong KHQR'
-              : 'ABA PAY Checkout',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+  Widget _buildDeliverySection(ColorScheme colorScheme) {
+    return Form(
+      key: _deliveryFormKey,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Delivery information',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
-              child: const Icon(
-                Icons.qr_code_2,
-                size: 120,
-                color: Colors.black,
+              const SizedBox(height: 4),
+              const Text(
+                'Add a phone number and complete address for delivery.',
+                style: TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              _deliveryField(
+                _nameController,
+                'Recipient name',
+                Icons.person_outline,
+              ),
+              const SizedBox(height: 10),
+              _deliveryField(
+                _phoneController,
+                'Phone number',
+                Icons.phone_outlined,
+                keyboardType: TextInputType.phone,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _deliveryField(
+                      _houseController,
+                      'House / building no.',
+                      Icons.home_outlined,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _deliveryField(
+                      _streetController,
+                      'Street / road',
+                      Icons.signpost_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: _province,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Province / capital',
+                  prefixIcon: Icon(Icons.map_outlined),
+                  border: OutlineInputBorder(),
+                ),
+                items: _cambodianProvinces
+                    .map(
+                      (province) => DropdownMenuItem(
+                        value: province,
+                        child: Text(province),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _province = value);
+                },
+              ),
+              const SizedBox(height: 10),
+              _deliveryField(
+                _landmarkController,
+                'Village, commune, district or landmark',
+                Icons.place_outlined,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Delivery service',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              _deliveryPartnerTile(
+                DeliveryPartner.vireakBuntham,
+                'Vireak Buntham Express',
+                'Inter-province parcel delivery',
+              ),
+              const SizedBox(height: 8),
+              _deliveryPartnerTile(
+                DeliveryPartner.jnt,
+                'J&T Express',
+                'Door-to-door parcel delivery',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Estimated delivery fee. Final carrier charge can vary by parcel and destination.',
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _deliveryField(
+    TextEditingController controller,
+    String label,
+    IconData icon, {
+    TextInputType? keyboardType,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      textCapitalization: TextCapitalization.words,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      validator: (value) {
+        if (value == null || value.trim().isEmpty) return 'Required';
+        if (keyboardType == TextInputType.phone) {
+          final digits = value.replaceAll(RegExp(r'\D'), '');
+          if (digits.length < 8 || digits.length > 12) {
+            return 'Enter a valid phone number';
+          }
+        }
+        return null;
+      },
+    );
+  }
+
+  Widget _deliveryPartnerTile(
+    DeliveryPartner partner,
+    String title,
+    String subtitle,
+  ) {
+    final selected = _deliveryPartner == partner;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _deliveryPartner = partner),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.racingOrange.withValues(alpha: 0.08)
+              : null,
+          border: Border.all(
+            color: selected
+                ? AppColors.racingOrange
+                : Theme.of(context).colorScheme.outlineVariant,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? AppColors.racingOrange : Colors.grey,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
             Text(
-              'Amount: \$${total.toStringAsFixed(0)} USD',
+              '\$${_deliveryFees[partner]!.toStringAsFixed(2)}',
               style: const TextStyle(
                 color: AppColors.racingOrange,
-                fontSize: 18,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: _isSubmittingOrder
-                ? null
-                : () async {
-                    setState(() => _isSubmittingOrder = true);
-                    try {
-                      final result = await ref
-                          .read(motocarApiProvider)
-                          .createOrder(
-                            items: ref.read(cartProvider),
-                            paymentMethod:
-                                _paymentMethod == PaymentMethod.bakongKhqr
-                                ? 'khqr'
-                                : 'aba_pay',
-                          );
-                      if (!mounted || !ctx.mounted) return;
-                      final data = result['data'];
-                      final order = data is Map<String, dynamic>
-                          ? data
-                          : result;
-                      final orderNumber =
-                          order['order_number'] ??
-                          order['order_code'] ??
-                          order['id'];
-                      ref.read(cartProvider.notifier).clear();
-                      ref.invalidate(accountOrdersProvider);
-                      Navigator.pop(ctx);
-                      final hasOrderNumber = orderNumber != null &&
-                          orderNumber.toString().trim().isNotEmpty;
-                      context.go(
-                        hasOrderNumber
-                            ? AppRoutes.trackOrderPath(orderNumber.toString())
-                            : AppRoutes.account,
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            hasOrderNumber
-                                ? 'Order $orderNumber submitted. Loading tracking status.'
-                                : 'Order submitted. Check your account order history for its number.',
-                          ),
-                        ),
-                      );
-                    } catch (error) {
-                      if (!mounted) return;
-                      if (error is MotocarApiException &&
-                          error.statusCode == 401) {
-                        await clearAuthToken();
-                        if (!mounted || !ctx.mounted) return;
-                        ref.read(authTokenProvider.notifier).state = null;
-                        ref.read(isLoggedInProvider.notifier).state = false;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Your session expired. Please sign in again.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text(error.toString())));
-                    } finally {
-                      if (mounted) setState(() => _isSubmittingOrder = false);
-                    }
-                  },
-            child: Text(_isSubmittingOrder ? 'Submitting...' : 'Confirm Order'),
-          ),
-        ],
       ),
     );
+  }
+
+  String _deliveryName(DeliveryPartner partner) => switch (partner) {
+    DeliveryPartner.vireakBuntham => 'Vireak Buntham',
+    DeliveryPartner.jnt => 'J&T Express',
+  };
+
+  Future<void> _handleCheckout(BuildContext context, double total) async {
+    if (!(_deliveryFormKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please complete your delivery information.'),
+        ),
+      );
+      return;
+    }
+    final orderId = 'MC-${DateTime.now().millisecondsSinceEpoch}';
+    setState(() => _isSubmittingOrder = true);
+    BuildContext? paymentDialogContext;
+    StreamSubscription<Map<String, dynamic>>? paymentEventSubscription;
+    var dialogOpen = false;
+    try {
+      final paymentResponse = await ref
+          .read(motocarApiProvider)
+          .createAbaPayment(amount: total.toStringAsFixed(2), orderId: orderId);
+      final paymentData = paymentResponse['data'] is Map<String, dynamic>
+          ? paymentResponse['data'] as Map<String, dynamic>
+          : paymentResponse;
+      final sessionId = paymentData['sessionId']?.toString();
+      final statusUrl = paymentData['statusUrl']?.toString();
+      final eventsUrl = paymentData['eventsUrl']?.toString();
+      final qrDataUrl = paymentData['qrDataUrl']?.toString();
+      if (sessionId == null || sessionId.isEmpty || qrDataUrl == null) {
+        throw const FormatException('ABA Pay did not return a QR session.');
+      }
+      final encodedQr = qrDataUrl.contains(',')
+          ? qrDataUrl.split(',').last
+          : qrDataUrl;
+      final qrBytes = base64Decode(encodedQr);
+      if (!mounted) return;
+      setState(() => _isSubmittingOrder = false);
+      dialogOpen = true;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) {
+          paymentDialogContext = ctx;
+          final colors = Theme.of(ctx).colorScheme;
+          return Dialog(
+            backgroundColor: colors.surface,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              'assets/images/logo.jpg',
+                              width: 42,
+                              height: 42,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          const SizedBox(width: 11),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'MOTOCAR CUSTOM',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: .7,
+                                  ),
+                                ),
+                                Text(
+                                  'ABA PAY · KHQR',
+                                  style: TextStyle(
+                                    color: AppColors.racingOrange,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.lock_outline_rounded,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Scan to pay',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Order $orderId',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.racingOrange.withValues(
+                              alpha: .22,
+                            ),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: .08),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Image.memory(
+                          qrBytes,
+                          width: 232,
+                          height: 232,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const SizedBox(
+                            width: 232,
+                            height: 232,
+                            child: Center(
+                              child: Text('Could not display payment QR'),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'TOTAL TO PAY',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          color: Colors.grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '\$${total.toStringAsFixed(2)} USD',
+                        style: const TextStyle(
+                          color: AppColors.racingOrange,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.racingOrange,
+                              ),
+                            ),
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Waiting for payment confirmation…',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () {
+                          dialogOpen = false;
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      final paymentStatus = Completer<String>();
+      paymentEventSubscription = eventsUrl == null || eventsUrl.isEmpty
+          ? null
+          : listenForAbaPaymentEvents(eventsUrl).listen((event) {
+              final status = _paymentStatusFrom(event);
+              if ((_isPaidStatus(status) || _isFailedStatus(status)) &&
+                  !paymentStatus.isCompleted) {
+                paymentStatus.complete(status);
+              }
+            }, onError: (Object _) {});
+
+      var pollCount = 0;
+      while (dialogOpen && mounted && !paymentStatus.isCompleted) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (!dialogOpen || !mounted || paymentStatus.isCompleted) break;
+        // The event stream is the primary signal. Poll statusUrl as a fallback
+        // so mobile clients and dropped browser events still complete checkout.
+        pollCount++;
+        if (eventsUrl == null || eventsUrl.isEmpty || pollCount % 2 == 0) {
+          final statusResponse = await ref
+              .read(motocarApiProvider)
+              .checkAbaPayment(sessionId, statusUrl: statusUrl);
+          final status = _paymentStatusFrom(statusResponse);
+          if ((_isPaidStatus(status) || _isFailedStatus(status)) &&
+              !paymentStatus.isCompleted) {
+            paymentStatus.complete(status);
+          }
+        }
+      }
+      await paymentEventSubscription?.cancel();
+      paymentEventSubscription = null;
+      if (paymentStatus.isCompleted && mounted) {
+        final status = await paymentStatus.future;
+        dialogOpen = false;
+        if (paymentDialogContext?.mounted == true) {
+          Navigator.pop(paymentDialogContext!);
+        }
+        if (_isPaidStatus(status)) {
+          setState(() => _paymentConfirmed = true);
+          await _submitPaidOrder(context);
+        } else {
+          throw MotocarApiException(
+            'Payment $status. Please try checkout again.',
+          );
+        }
+      }
+    } catch (error) {
+      await paymentEventSubscription?.cancel();
+      if (dialogOpen && paymentDialogContext?.mounted == true) {
+        Navigator.pop(paymentDialogContext!);
+      }
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _isSubmittingOrder = false);
+    }
+  }
+
+  Future<void> _submitPaidOrder(BuildContext context) async {
+    if (_isSubmittingOrder) return;
+    setState(() => _isSubmittingOrder = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Payment confirmed. Placing your order…')),
+    );
+    try {
+      final result = await ref
+          .read(motocarApiProvider)
+          .createOrder(
+            items: ref.read(cartProvider),
+            paymentMethod: 'aba_pay',
+            recipientName: _nameController.text.trim(),
+            deliveryPhone: _phoneController.text.trim(),
+            houseNumber: _houseController.text.trim(),
+            street: _streetController.text.trim(),
+            province: _province,
+            landmark: _landmarkController.text.trim(),
+            deliveryPartner: _deliveryName(_deliveryPartner),
+            deliveryFee: _deliveryFees[_deliveryPartner]!,
+          );
+      if (!mounted) return;
+      final data = result['data'];
+      final order = data is Map<String, dynamic> ? data : result;
+      final orderNumber =
+          order['order_number'] ?? order['order_code'] ?? order['id'];
+      ref.read(cartProvider.notifier).clear();
+      ref.invalidate(accountOrdersProvider);
+      setState(() => _paymentConfirmed = false);
+      final hasOrderNumber =
+          orderNumber != null && orderNumber.toString().trim().isNotEmpty;
+      context.go(
+        hasOrderNumber
+            ? AppRoutes.trackOrderPath(orderNumber.toString())
+            : AppRoutes.account,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            hasOrderNumber
+                ? 'Payment received. Order $orderNumber submitted.'
+                : 'Payment received. Order submitted.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Payment is confirmed, but order submission needs retry: $error',
+            ),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingOrder = false);
+    }
   }
 }
 

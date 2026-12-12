@@ -1,11 +1,11 @@
 {
-    "name": "motocar_custom_app",
-    "short_name": "motocar_custom_app",
+    "name": "MotoCar Custom",
+    "short_name": "MotoCar",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#111318",
+    "theme_color": "#111318",
+    "description": "Automotive parts, fitment, and garage services.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

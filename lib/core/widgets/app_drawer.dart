@@ -45,15 +45,13 @@ class AppDrawer extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppColors.racingOrange,
-                    child: Icon(
-                      user.isAuthenticated
-                          ? Icons.person
-                          : Icons.directions_car,
-                      color: Colors.white,
-                      size: 26,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/images/logo.jpg',
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -440,3 +438,4 @@ String? _apiProfileName(Map<String, dynamic>? response) {
   }
   return null;
 }
+

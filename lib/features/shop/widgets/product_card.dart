@@ -5,7 +5,6 @@ import '../models/product_item.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/app_badge.dart';
 import '../../../core/router/app_routes.dart';
 import 'product_image.dart';
 import 'wishlist_button.dart';
@@ -40,14 +39,6 @@ class ProductCard extends ConsumerWidget {
                     category: product.category,
                   ),
                 ),
-                // Emerald (#10B981) for Fitment Certified
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: product.fitmentType == FitmentBadgeType.guaranteed
-                      ? AppBadge.fitmentCertified()
-                      : AppBadge.universal(),
-                ),
                 Positioned(
                   top: 4,
                   right: 4,
@@ -81,13 +72,6 @@ class ProductCard extends ConsumerWidget {
                       ),
                     ),
                   )
-                else
-                  // Crimson (#EF4444) for discount pills
-                  Positioned(
-                    top: 48,
-                    right: 8,
-                    child: AppBadge.discount(text: '-15% OFF'),
-                  ),
               ],
             ),
             Padding(
@@ -97,16 +81,20 @@ class ProductCard extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        product.brand.toUpperCase(),
-                        style: const TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
+                      Expanded(
+                        child: Text(
+                          product.brand.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 6),
                       // Amber (#F59E0B) for star ratings
                       const Icon(Icons.star, size: 12, color: AppColors.amber),
                       const SizedBox(width: 2),
