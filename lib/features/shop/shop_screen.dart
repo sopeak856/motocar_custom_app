@@ -313,7 +313,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.64,
+                    childAspectRatio: 0.56,
                   ),
                   itemCount: products.length,
                   itemBuilder: (context, index) {

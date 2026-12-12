@@ -260,7 +260,7 @@ class HomeScreen extends ConsumerWidget {
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.72,
+                    childAspectRatio: 0.56,
                   ),
                   delegate: SliverChildBuilderDelegate((context, index) {
                     return ProductCard(product: topFour[index]);

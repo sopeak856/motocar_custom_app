@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/auth_screen.dart';
 import '../../features/cart/cart_screen.dart';
+import '../../features/garage_fitment/garage_fitment_screen.dart';
 import '../../features/garages/garages_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/product_detail/product_detail_screen.dart';
@@ -88,7 +89,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/track',
-                builder: (context, state) => const TrackOrderScreen(),
+                builder: (context, state) => TrackOrderScreen(
+                  initialOrderNumber: state.uri.queryParameters['orderNumber'],
+                ),
               ),
             ],
           ),
@@ -142,6 +145,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             product: product,
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.garageFitment,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const GarageFitmentScreen(),
       ),
     ],
   );

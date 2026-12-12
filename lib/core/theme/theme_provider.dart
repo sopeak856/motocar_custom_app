@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  // Default to Dark Mode using MotoCar Custom's obsidian palette
-  ThemeModeNotifier() : super(ThemeMode.dark);
+  // Match the catalog's light product detail presentation by default.
+  ThemeModeNotifier() : super(ThemeMode.light);
 
   void toggleTheme() {
     state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;

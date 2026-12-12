@@ -6,6 +6,7 @@ import '../../core/data/motocar_api.dart';
 import '../../core/data/session_storage.dart';
 import '../../core/providers/app_state.dart'
     show authTokenProvider, isLoggedInProvider;
+import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 
 enum PaymentMethod { bakongKhqr, abaPay }
@@ -346,9 +347,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }
 
   void _handleCheckout(BuildContext context, double total) {
-    final trackingCode =
-        'MCC-2026-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
-
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -382,11 +380,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Order ID: $trackingCode',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
           ],
         ),
         actions: [
@@ -417,15 +410,23 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       final orderNumber =
                           order['order_number'] ??
                           order['order_code'] ??
-                          order['id'] ??
-                          trackingCode;
+                          order['id'];
                       ref.read(cartProvider.notifier).clear();
+                      ref.invalidate(accountOrdersProvider);
                       Navigator.pop(ctx);
-                      context.go('/track');
+                      final hasOrderNumber = orderNumber != null &&
+                          orderNumber.toString().trim().isNotEmpty;
+                      context.go(
+                        hasOrderNumber
+                            ? AppRoutes.trackOrderPath(orderNumber.toString())
+                            : AppRoutes.account,
+                      );
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Order $orderNumber submitted successfully.',
+                            hasOrderNumber
+                                ? 'Order $orderNumber submitted. Loading tracking status.'
+                                : 'Order submitted. Check your account order history for its number.',
                           ),
                         ),
                       );

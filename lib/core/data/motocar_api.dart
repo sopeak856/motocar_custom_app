@@ -124,6 +124,23 @@ class MotocarApi {
     return _listFromResponse(body, 'orders');
   }
 
+  Future<void> deleteAccountOrder(String orderId) async {
+    final id = orderId.trim();
+    if (id.isEmpty) {
+      throw const FormatException('Order ID cannot be empty.');
+    }
+    final response = await _client
+        .delete(
+          _baseUri.resolve(
+            'api/v1/account/orders/${Uri.encodeComponent(id)}',
+          ),
+          headers: _headers(authenticated: true),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    _decodeResponse(response);
+  }
+
   Future<List<Map<String, dynamic>>> fetchWishlist() async {
     final response = await _client
         .get(

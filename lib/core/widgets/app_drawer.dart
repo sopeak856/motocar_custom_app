@@ -4,6 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/l10n/l10n.dart';
 import 'package:motocar_custom_app/core/providers/account_mode_provider.dart';
+import 'package:motocar_custom_app/core/providers/app_state.dart'
+    show isLoggedInProvider;
+import 'package:motocar_custom_app/core/data/motocar_api.dart'
+    show accountProfileProvider;
 import 'package:motocar_custom_app/core/router/app_routes.dart';
 import 'package:motocar_custom_app/core/theme/app_colors.dart';
 import 'package:motocar_custom_app/core/theme/theme_provider.dart';
@@ -20,6 +24,13 @@ class AppDrawer extends ConsumerWidget {
     final isB2B = accountMode == AccountMode.wholesaleB2B;
     final currentLocale = ref.watch(localeProvider);
     final user = ref.watch(authProvider);
+    final isAuthenticated = user.isAuthenticated || ref.watch(isLoggedInProvider);
+    final apiProfile = isAuthenticated
+        ? ref.watch(accountProfileProvider).valueOrNull
+        : null;
+    final displayName = user.isAuthenticated
+        ? user.name
+        : _apiProfileName(apiProfile) ?? (isAuthenticated ? 'MotoCar Member' : 'Guest Driver');
 
     return Drawer(
       backgroundColor: isDark ? AppColors.surface : AppColors.surfaceLight,
@@ -84,7 +95,7 @@ class AppDrawer extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          user.isAuthenticated ? user.name : 'Guest Driver',
+                          displayName,
                           style: TextStyle(
                             fontSize: 13,
                             color: isDark
@@ -405,4 +416,27 @@ class AppDrawer extends ConsumerWidget {
       ),
     );
   }
+}
+
+String? _apiProfileName(Map<String, dynamic>? response) {
+  if (response == null) return null;
+  for (final key in const ['name', 'full_name', 'fullName', 'username']) {
+    final value = response[key]?.toString().trim();
+    if (value != null && value.isNotEmpty) return value;
+  }
+  final first = response['first_name'] ?? response['firstName'];
+  final last = response['last_name'] ?? response['lastName'];
+  final combined = [first, last]
+      .where((value) => value != null && value.toString().trim().isNotEmpty)
+      .join(' ')
+      .trim();
+  if (combined.isNotEmpty) return combined;
+  for (final key in const ['user', 'customer', 'profile', 'account', 'data', 'result']) {
+    final nested = response[key];
+    if (nested is Map<String, dynamic>) {
+      final name = _apiProfileName(nested);
+      if (name != null) return name;
+    }
+  }
+  return null;
 }

@@ -20,7 +20,9 @@ class _OrderStatus {
 }
 
 class TrackOrderScreen extends ConsumerStatefulWidget {
-  const TrackOrderScreen({super.key});
+  final String? initialOrderNumber;
+
+  const TrackOrderScreen({super.key, this.initialOrderNumber});
 
   @override
   ConsumerState<TrackOrderScreen> createState() => _TrackOrderScreenState();
@@ -31,6 +33,29 @@ class _TrackOrderScreenState extends ConsumerState<TrackOrderScreen> {
   _OrderStatus? _result;
   String? _error;
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInitialOrder(widget.initialOrderNumber);
+  }
+
+  @override
+  void didUpdateWidget(covariant TrackOrderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialOrderNumber != widget.initialOrderNumber) {
+      _loadInitialOrder(widget.initialOrderNumber);
+    }
+  }
+
+  void _loadInitialOrder(String? orderNumber) {
+    final value = orderNumber?.trim();
+    if (value == null || value.isEmpty) return;
+    _trackingController.text = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _lookupOrder();
+    });
+  }
 
   static const _defaultMilestones = [
     'Order Confirmed & Fitment Verified',
@@ -99,6 +124,48 @@ class _TrackOrderScreenState extends ConsumerState<TrackOrderScreen> {
       });
     } catch (error) {
       if (!mounted) return;
+      if (error is MotocarApiException &&
+          error.statusCode != null &&
+          error.statusCode! >= 500) {
+        try {
+          final orders = await ref
+              .read(motocarApiProvider)
+              .fetchAccountOrders();
+          Map<String, dynamic>? matchingOrder;
+          for (final order in orders) {
+            final orderNumber =
+                order['order_number'] ?? order['order_code'] ?? order['id'];
+            if (orderNumber?.toString().trim().toUpperCase() == code) {
+              matchingOrder = order;
+              break;
+            }
+          }
+
+          if (matchingOrder != null && mounted) {
+            final status =
+                (matchingOrder['status'] ??
+                        matchingOrder['order_status'] ??
+                        'Order placed')
+                    .toString();
+            setState(() {
+              _error = null;
+              _result = _OrderStatus(
+                trackingId: code,
+                status: status,
+                estimatedDelivery: 'Live tracking unavailable',
+                milestones: const [
+                  'Order found in your account history',
+                  'Shipment tracking details are temporarily unavailable',
+                ],
+                completedSteps: 1,
+              );
+            });
+            return;
+          }
+        } catch (_) {
+          // Preserve the tracking error if account history cannot be loaded.
+        }
+      }
       setState(() {
         _result = null;
         _error = error.toString();

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 
 class AuthTextField extends StatelessWidget {
   final TextEditingController controller;
@@ -23,15 +22,18 @@ class AuthTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final labelColor = Theme.of(context).textTheme.bodySmall?.color ??
+        colors.onSurface.withValues(alpha: 0.7);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
+            color: labelColor,
           ),
         ),
         const SizedBox(height: 6),
@@ -39,10 +41,14 @@ class AuthTextField extends StatelessWidget {
           controller: controller,
           obscureText: obscureText,
           keyboardType: keyboardType,
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+          style: TextStyle(color: colors.onSurface, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
-            prefixIcon: Icon(prefixIcon, size: 20),
+            hintStyle: TextStyle(
+              color: colors.onSurface.withValues(alpha: 0.55),
+              fontSize: 13,
+            ),
+            prefixIcon: Icon(prefixIcon, size: 20, color: labelColor),
             suffixIcon: suffixIcon,
           ),
         ),

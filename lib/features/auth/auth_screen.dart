@@ -892,6 +892,7 @@ class _AccountApiSection extends ConsumerWidget {
           icon: Icons.receipt_long_outlined,
           value: orders,
           onRefresh: () => ref.invalidate(accountOrdersProvider),
+          onDelete: (item) => _confirmDeleteOrder(context, ref, item),
           itemTitle: (item) =>
               _firstApiValue(item, const [
                 'order_number',
@@ -929,6 +930,58 @@ class _AccountApiSection extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _confirmDeleteOrder(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> order,
+  ) async {
+    final orderNumber = _firstApiValue(order, const [
+      'order_number',
+      'order_code',
+      'id',
+    ]);
+    final orderId = _firstApiValue(order, const ['id', 'order_number', 'order_code']);
+    if (orderId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This order has no ID and cannot be deleted.')),
+      );
+      return;
+    }
+
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete order history?'),
+        content: Text('Delete order $orderNumber from your order history?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !context.mounted) return;
+
+    try {
+      await ref.read(motocarApiProvider).deleteAccountOrder(orderId);
+      ref.invalidate(accountOrdersProvider);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Order $orderNumber deleted.')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete order: $error')),
+      );
+    }
   }
 }
 
@@ -1023,6 +1076,7 @@ class _AccountListCard extends StatelessWidget {
     required this.icon,
     required this.value,
     required this.onRefresh,
+    this.onDelete,
     required this.itemTitle,
     required this.itemSubtitle,
   });
@@ -1031,6 +1085,7 @@ class _AccountListCard extends StatelessWidget {
   final IconData icon;
   final AsyncValue<List<Map<String, dynamic>>> value;
   final VoidCallback onRefresh;
+  final ValueChanged<Map<String, dynamic>>? onDelete;
   final String Function(Map<String, dynamic>) itemTitle;
   final String Function(Map<String, dynamic>) itemSubtitle;
 
@@ -1078,6 +1133,16 @@ class _AccountListCard extends StatelessWidget {
                               subtitle: itemSubtitle(item).isEmpty
                                   ? null
                                   : Text(itemSubtitle(item)),
+                              trailing: onDelete == null
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Delete order',
+                                      onPressed: () => onDelete!(item),
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        color: Colors.redAccent,
+                                      ),
+                                    ),
                             ),
                           )
                           .toList(),

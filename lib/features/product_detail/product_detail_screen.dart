@@ -75,9 +75,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     final accountMode = ref.watch(accountModeProvider);
     final selectedVehicle = ref.watch(selectedVehicleProvider);
     final isB2B = accountMode == AccountMode.wholesaleB2B;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final panelColor = isDark ? AppColors.cardSlate : Colors.white;
+    final panelBorder = isDark ? AppColors.borderSlate : AppColors.borderLight;
     final activeUnitPrice = isB2B ? p.b2bPrice : p.retailPrice;
     final totalPrice =
         (activeUnitPrice * _quantity) + (_includePhnomPenhInstall ? 25.0 : 0.0);
+    final heroHeight = (MediaQuery.sizeOf(context).width * 0.72)
+        .clamp(220.0, 320.0);
 
     return Scaffold(
       appBar: AppBar(
@@ -100,17 +105,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                 children: [
                   if (productDetail.hasError)
                     Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                       child: Text(
                         'Showing catalog information; product details could not be refreshed: ${productDetail.error}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontSize: 14,
+                          height: 1.4,
                         ),
                       ),
                     ),
                   // Image Carousel
                   SizedBox(
-                    height: 280,
+                    height: heroHeight,
                     child: Stack(
                       children: [
                         PageView.builder(
@@ -216,9 +223,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: AppColors.cardSlate,
+                            color: panelColor,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.borderSlate),
+                            border: Border.all(color: panelBorder),
                           ),
                           child: Row(
                             children: [
@@ -333,10 +340,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                             const Spacer(),
                             Container(
                               decoration: BoxDecoration(
-                                color: AppColors.cardSlate,
+                                color: panelColor,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: AppColors.borderSlate,
+                                  color: panelBorder,
                                 ),
                               ),
                               child: Row(
@@ -440,9 +447,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
           // Sticky Bottom Add-to-Cart Bar
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            decoration: const BoxDecoration(
-              color: AppColors.cardSlate,
-              border: Border(top: BorderSide(color: AppColors.borderSlate)),
+            decoration:  BoxDecoration(
+              color: panelColor,
+              border: Border(top: BorderSide(color: panelBorder)),
             ),
             child: SafeArea(
               top: false,
@@ -568,3 +575,6 @@ class _SpecRow extends StatelessWidget {
     );
   }
 }
+
+
+

@@ -14,6 +14,9 @@ class AppRoutes {
   // Helper method to format product detail path
   static String productDetailPath(String id) => '/product/$id';
 
+  static String trackOrderPath(String orderNumber) =>
+      '$track?orderNumber=${Uri.encodeQueryComponent(orderNumber)}';
+
   // Helper method to format login path with redirect target
   static String loginWithRedirect(String redirect) =>
       '$authLogin?redirect=${Uri.encodeComponent(redirect)}';
