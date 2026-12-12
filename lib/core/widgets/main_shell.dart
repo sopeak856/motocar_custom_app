@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/session_storage.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n.dart';
+import '../providers/account_mode_provider.dart' as mode_provider;
 import '../providers/app_state.dart';
 import '../theme/app_colors.dart';
 
@@ -77,10 +79,18 @@ class MainShell extends ConsumerWidget {
                     : l10n.retailB2cMsrp,
               ),
               value: accountMode == AccountMode.wholesaleB2B,
-              onChanged: (isB2B) {
+              onChanged: (isB2B) async {
                 ref.read(accountModeProvider.notifier).state = isB2B
                     ? AccountMode.wholesaleB2B
                     : AccountMode.retailB2C;
+                ref
+                    .read(mode_provider.accountModeProvider.notifier)
+                    .setMode(
+                      isB2B
+                          ? mode_provider.AccountMode.wholesaleB2B
+                          : mode_provider.AccountMode.retailB2C,
+                    );
+                await saveAccountMode(isB2B ? 'b2b' : 'b2c');
               },
             ),
             ListTile(title: Text(l10n.language)),

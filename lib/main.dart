@@ -6,17 +6,32 @@ import 'core/theme/theme_provider.dart';
 import 'core/l10n/l10n.dart';
 import 'core/l10n/app_localizations.dart';
 import 'core/data/session_storage.dart';
+import 'core/providers/account_mode_provider.dart' as mode_provider;
 import 'core/providers/app_state.dart'
-    show authTokenProvider, isLoggedInProvider;
+    show AccountMode, accountModeProvider, authTokenProvider, isLoggedInProvider;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final authToken = await readAuthToken();
+  final savedMode = await readAccountMode();
+  final isLoggedIn = authToken != null && authToken.trim().isNotEmpty;
+  final isB2B = savedMode == 'b2b';
   runApp(
     ProviderScope(
       overrides: [
-        authTokenProvider.overrideWith((ref) => authToken),
-        isLoggedInProvider.overrideWith((ref) => authToken != null),
+        authTokenProvider.overrideWith((ref) => isLoggedIn ? authToken : null),
+        isLoggedInProvider.overrideWith((ref) => isLoggedIn),
+        accountModeProvider.overrideWith(
+          (ref) =>
+              isB2B ? AccountMode.wholesaleB2B : AccountMode.retailB2C,
+        ),
+        mode_provider.accountModeProvider.overrideWith(
+          (ref) => mode_provider.AccountModeNotifier(
+            isB2B
+                ? mode_provider.AccountMode.wholesaleB2B
+                : mode_provider.AccountMode.retailB2C,
+          ),
+        ),
       ],
       child: const MotoCarApp(),
     ),

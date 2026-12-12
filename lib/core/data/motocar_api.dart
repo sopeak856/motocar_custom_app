@@ -185,33 +185,77 @@ class MotocarApi {
     required String landmark,
     required String deliveryPartner,
     required double deliveryFee,
+    String? paymentReference,
   }) async {
+    final subtotal = items.fold<double>(
+      0,
+      (sum, item) => sum + item.totalPrice,
+    );
+    final totalAmount = subtotal + deliveryFee;
+    final formattedAddress = [
+      houseNumber,
+      street,
+      landmark,
+      province,
+    ].where((part) => part.trim().isNotEmpty).join(', ');
+    final hasInstallation = items.any(
+      (item) => item.hasCertifiedInstallation,
+    );
+    final isB2BOrder = items.any((item) => item.isB2B);
+    final normalizedPaymentMethod = paymentMethod == 'aba_pay'
+        ? 'khqr'
+        : paymentMethod;
+    final notesParts = [
+      'Recipient: $recipientName',
+      'Phone: $deliveryPhone',
+      if (formattedAddress.isNotEmpty) 'Address: $formattedAddress',
+      'Delivery: $deliveryPartner',
+      if (paymentReference != null && paymentReference.trim().isNotEmpty)
+        'Ref: ${paymentReference.trim()}',
+    ];
+
     final response = await _client
         .post(
           _baseUri.resolve('api/v1/orders'),
           headers: _headers(authenticated: true),
           body: jsonEncode({
-            'items': items
-                .map(
-                  (item) => {
-                    'product_id': item.product.id,
-                    'quantity': item.quantity,
-                    'include_installation': item.hasCertifiedInstallation,
-                  },
-                )
-                .toList(),
-            'payment_method': paymentMethod,
+            'order_type': isB2BOrder ? 'b2b' : 'b2c',
+            'items': items.map((item) {
+              final numericId = int.tryParse(item.product.id);
+              final productSku =
+                  item.product.sku != null && item.product.sku!.isNotEmpty
+                  ? item.product.sku!
+                  : (item.product.slug ?? item.product.id);
+              return {
+                'id': numericId ?? item.product.id,
+                'product_id': numericId ?? item.product.id,
+                'name': item.product.title,
+                'sku': productSku,
+                'thumbnail': item.product.imageUrl,
+                'price': item.unitPrice,
+                'quantity': item.quantity,
+                'include_installation': item.hasCertifiedInstallation,
+              };
+            }).toList(),
+            'subtotal': subtotal,
+            'discount_amount': 0,
+            'shipping_fee': deliveryFee,
+            'total_amount': totalAmount,
+            'payment_method': normalizedPaymentMethod,
+            'payment_status': 'paid',
+            if (paymentReference != null && paymentReference.trim().isNotEmpty)
+              'payment_reference': paymentReference.trim(),
+            'requires_installation': hasInstallation,
+            'customer_name': recipientName,
             'recipient_name': recipientName,
+            'phone': deliveryPhone,
             'delivery_phone': deliveryPhone,
             'shipping_province': province,
-            'shipping_address': [
-              houseNumber,
-              street,
-              landmark,
-              province,
-            ].where((part) => part.trim().isNotEmpty).join(', '),
+            'shipping_address': formattedAddress,
+            'courier_name': deliveryPartner,
             'delivery_partner': deliveryPartner,
             'delivery_fee': deliveryFee,
+            'notes': notesParts.join(' | '),
           }),
         )
         .timeout(const Duration(seconds: 20));
@@ -311,9 +355,19 @@ class MotocarApi {
             statusCode: response.statusCode,
           );
         }
+        if (serverMessage.contains('orders_payment_method_check')) {
+          throw MotocarApiException(
+            'The order server rejected the payment method. Please retry with KHQR.',
+            statusCode: response.statusCode,
+          );
+        }
+        final isRawSqlError =
+            serverMessage.contains('SQLSTATE') ||
+            serverMessage.contains('Connection:') ||
+            serverMessage.contains('insert into');
         throw MotocarApiException(
           'Order API failed (HTTP ${response.statusCode}). '
-          '${serverMessage.isNotEmpty ? serverMessage : 'Please try again later.'}',
+          '${!isRawSqlError && serverMessage.isNotEmpty ? serverMessage : 'Please tap Complete order to retry.'}',
           statusCode: response.statusCode,
         );
       }

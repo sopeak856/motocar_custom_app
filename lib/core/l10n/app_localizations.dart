@@ -1179,6 +1179,24 @@ abstract class AppLocalizations {
   /// In km, this message translates to:
   /// **'ឧ. Honda CB650R / Ford Raptor'**
   String get primaryVehicleHint;
+
+  /// No description provided for @buyNow.
+  ///
+  /// In km, this message translates to:
+  /// **'ទិញភ្លាមៗ'**
+  String get buyNow;
+
+  /// No description provided for @viewDetail.
+  ///
+  /// In km, this message translates to:
+  /// **'មើលលម្អិត'**
+  String get viewDetail;
+
+  /// No description provided for @trackShipment.
+  ///
+  /// In km, this message translates to:
+  /// **'តាមដានការដឹកជញ្ជូន'**
+  String get trackShipment;
 }
 
 class _AppLocalizationsDelegate

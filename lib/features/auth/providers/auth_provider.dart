@@ -5,7 +5,12 @@ import '../../../core/providers/account_mode_provider.dart';
 class AuthNotifier extends StateNotifier<UserProfile> {
   final Ref ref;
 
-  AuthNotifier(this.ref) : super(UserProfile.guest()) {
+  AuthNotifier(this.ref)
+    : super(
+        UserProfile.guest().copyWith(
+          accountMode: ref.read(accountModeProvider),
+        ),
+      ) {
     // Listen to accountModeProvider changes and synchronize user profile state
     ref.listen<AccountMode>(accountModeProvider, (prev, next) {
       if (state.accountMode != next) {

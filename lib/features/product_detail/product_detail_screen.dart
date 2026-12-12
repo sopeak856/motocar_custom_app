@@ -483,6 +483,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                               ProductItem(
                                 id: p.productId ?? p.slug,
                                 slug: p.slug,
+                                sku: p.sku,
                                 title: p.title,
                                 brand: p.brand,
                                 category: p.category,

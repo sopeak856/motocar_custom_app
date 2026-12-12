@@ -559,4 +559,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get primaryVehicleHint => '例如：Honda CB650R / Ford Raptor';
+
+  @override
+  String get buyNow => '立即购买';
+
+  @override
+  String get viewDetail => '查看详情';
+
+  @override
+  String get trackShipment => '追踪物流';
 }

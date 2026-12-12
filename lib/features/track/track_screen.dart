@@ -89,7 +89,10 @@ class _TrackOrderScreenState extends ConsumerState<TrackOrderScreen> {
       final response = await ref.read(motocarApiProvider).trackOrder(code);
       if (!mounted) return;
       final data = response['data'];
-      final order = data is Map<String, dynamic> ? data : response;
+      final dataMap = data is Map<String, dynamic> ? data : response;
+      final order = dataMap['order'] is Map<String, dynamic>
+          ? dataMap['order'] as Map<String, dynamic>
+          : dataMap;
 
       final statusText =
           (order['status'] ?? order['order_status'] ?? 'Processing')
@@ -97,19 +100,44 @@ class _TrackOrderScreenState extends ConsumerState<TrackOrderScreen> {
       final eta =
           (order['estimated_delivery'] ??
                   order['eta'] ??
+                  dataMap['estimated_delivery'] ??
                   'Est. Arrival: 2–3 Business Days')
               .toString();
 
-      final rawMilestones = order['milestones'];
-      final milestones = rawMilestones is List && rawMilestones.isNotEmpty
-          ? rawMilestones.map((e) => e.toString()).toList(growable: false)
-          : _defaultMilestones;
+      final rawSteps = dataMap['steps'];
+      final rawMilestones = order['milestones'] ?? dataMap['milestones'];
+      final List<String> milestones;
+      int? doneStepsCount;
+      if (rawSteps is List && rawSteps.isNotEmpty) {
+        final stepMaps = rawSteps.whereType<Map>().toList(growable: false);
+        if (stepMaps.isNotEmpty) {
+          milestones = stepMaps
+              .map(
+                (step) => (step['title'] ?? step['desc'] ?? '').toString(),
+              )
+              .where((title) => title.isNotEmpty)
+              .toList(growable: false);
+          doneStepsCount = stepMaps
+              .where((step) => step['done'] == true)
+              .length;
+        } else {
+          milestones = _defaultMilestones;
+        }
+      } else if (rawMilestones is List && rawMilestones.isNotEmpty) {
+        milestones = rawMilestones
+            .map((e) => e.toString())
+            .toList(growable: false);
+      } else {
+        milestones = _defaultMilestones;
+      }
 
-      final completedSteps = _resolveCompletedSteps(
-        statusText,
-        order['completed_steps'],
-        milestones.length,
-      );
+      final completedSteps =
+          doneStepsCount ??
+          _resolveCompletedSteps(
+            statusText,
+            order['completed_steps'],
+            milestones.length,
+          );
 
       setState(() {
         _result = _OrderStatus(

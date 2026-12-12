@@ -569,4 +569,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get primaryVehicleHint => 'e.g. Honda CB650R / Ford Raptor';
+
+  @override
+  String get buyNow => 'Buy Now';
+
+  @override
+  String get viewDetail => 'View Detail';
+
+  @override
+  String get trackShipment => 'Track Shipment';
 }

@@ -211,5 +211,8 @@
   "workshopAddressHint": "街道、区、市",
   "bayCapacityHint": "例如：4 个维修工位和 1 个马力机工位",
   "enterNameHint": "请输入姓名",
-  "primaryVehicleHint": "例如：Honda CB650R / Ford Raptor"
+  "primaryVehicleHint": "例如：Honda CB650R / Ford Raptor",
+  "buyNow": "立即购买",
+  "viewDetail": "查看详情",
+  "trackShipment": "追踪物流"
 }

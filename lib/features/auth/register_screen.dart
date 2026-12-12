@@ -58,6 +58,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
       if (token != null && token.isNotEmpty) {
         await saveAuthToken(token);
+        await saveAccountMode(isB2B ? 'b2b' : 'b2c');
         if (!mounted) return;
         ref.read(authTokenProvider.notifier).state = token;
         ref.read(accountModeProvider.notifier).state = _selectedRole;

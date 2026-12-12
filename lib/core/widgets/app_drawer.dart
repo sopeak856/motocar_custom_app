@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:motocar_custom_app/core/l10n/app_localizations.dart';
 import 'package:motocar_custom_app/core/l10n/l10n.dart';
+import 'package:motocar_custom_app/core/data/session_storage.dart'
+    show saveAccountMode;
 import 'package:motocar_custom_app/core/providers/account_mode_provider.dart';
-import 'package:motocar_custom_app/core/providers/app_state.dart'
-    show isLoggedInProvider;
+import 'package:motocar_custom_app/core/providers/app_state.dart' as app_state
+    show AccountMode, accountModeProvider, isLoggedInProvider;
 import 'package:motocar_custom_app/core/data/motocar_api.dart'
     show accountProfileProvider;
 import 'package:motocar_custom_app/core/router/app_routes.dart';
@@ -24,7 +26,8 @@ class AppDrawer extends ConsumerWidget {
     final isB2B = accountMode == AccountMode.wholesaleB2B;
     final currentLocale = ref.watch(localeProvider);
     final user = ref.watch(authProvider);
-    final isAuthenticated = user.isAuthenticated || ref.watch(isLoggedInProvider);
+    final isAuthenticated =
+        user.isAuthenticated || ref.watch(app_state.isLoggedInProvider);
     final apiProfile = isAuthenticated
         ? ref.watch(accountProfileProvider).valueOrNull
         : null;
@@ -161,7 +164,7 @@ class AppDrawer extends ConsumerWidget {
                               Switch(
                                 value: isB2B,
                                 activeThumbColor: AppColors.electricCyan,
-                                onChanged: (val) {
+                                onChanged: (val) async {
                                   ref
                                       .read(accountModeProvider.notifier)
                                       .setMode(
@@ -169,6 +172,14 @@ class AppDrawer extends ConsumerWidget {
                                             ? AccountMode.wholesaleB2B
                                             : AccountMode.retailB2C,
                                       );
+                                  ref
+                                      .read(
+                                        app_state.accountModeProvider.notifier,
+                                      )
+                                      .state = val
+                                      ? app_state.AccountMode.wholesaleB2B
+                                      : app_state.AccountMode.retailB2C;
+                                  await saveAccountMode(val ? 'b2b' : 'b2c');
                                 },
                               ),
                             ],
@@ -316,14 +327,16 @@ class AppDrawer extends ConsumerWidget {
                   ListTile(
                     leading: const Icon(Icons.account_circle_outlined),
                     title: Text(
-                      user.isAuthenticated
+                      isAuthenticated
                           ? 'Account Profile'
                           : 'Sign In / Register',
                       style: const TextStyle(fontSize: 14),
                     ),
                     onTap: () {
                       Navigator.pop(context);
-                      context.push(AppRoutes.auth);
+                      context.go(
+                        isAuthenticated ? AppRoutes.account : AppRoutes.auth,
+                      );
                     },
                   ),
                 ],

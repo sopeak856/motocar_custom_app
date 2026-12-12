@@ -6,7 +6,7 @@ enum AccountMode {
 }
 
 class AccountModeNotifier extends StateNotifier<AccountMode> {
-  AccountModeNotifier() : super(AccountMode.retailB2C);
+  AccountModeNotifier([super.initial = AccountMode.retailB2C]);
 
   void toggle() {
     state = state == AccountMode.retailB2C

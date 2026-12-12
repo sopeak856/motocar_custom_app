@@ -568,4 +568,13 @@ class AppLocalizationsKm extends AppLocalizations {
 
   @override
   String get primaryVehicleHint => 'ឧ. Honda CB650R / Ford Raptor';
+
+  @override
+  String get buyNow => 'ទិញភ្លាមៗ';
+
+  @override
+  String get viewDetail => 'មើលលម្អិត';
+
+  @override
+  String get trackShipment => 'តាមដានការដឹកជញ្ជូន';
 }

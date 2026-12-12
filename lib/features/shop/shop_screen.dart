@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/providers/app_state.dart';
 import '../../core/theme/app_colors.dart';
 import 'data/product_repository.dart';
 import 'models/product_item.dart';
-import 'widgets/product_image.dart';
-import 'widgets/wishlist_button.dart';
+import 'widgets/product_card.dart';
 
 enum ShopSortOption { featured, priceLowHigh, priceHighLow, topRated }
 
@@ -158,8 +156,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   children: [
                     // Modal Filter Trigger
                     Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
+                      flex: 4,
+                      child: SizedBox(
+                        height: 44,
                         child: OutlinedButton.icon(
                           onPressed: () {
                             if (categoriesAsync.hasError ||
@@ -200,72 +199,97 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                             );
                           },
                           style: OutlinedButton.styleFrom(
+                            backgroundColor: colorScheme.surface,
+                            minimumSize: const Size.fromHeight(44),
+                            maximumSize: const Size.fromHeight(44),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             side: BorderSide(
                               color: _activeFilterCount > 0
                                   ? AppColors.racingOrange
                                   : colorScheme.outlineVariant,
                             ),
                           ),
-                          icon: const Icon(Icons.tune, size: 18),
+                          icon: const Icon(Icons.tune, size: 17),
                           label: Text(
                             _activeFilterCount > 0
                                 ? l10n.filtersCount(_activeFilterCount)
                                 : l10n.filters,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
                     // Sort Dropdown
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colorScheme.outlineVariant),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<ShopSortOption>(
-                          value: _sortOption,
-                          dropdownColor: colorScheme.surfaceContainerHighest,
+                    Expanded(
+                      flex: 6,
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface,
                           borderRadius: BorderRadius.circular(10),
-                          iconEnabledColor: colorScheme.onSurfaceVariant,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colorScheme.onSurface,
+                          border: Border.all(color: colorScheme.outlineVariant),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<ShopSortOption>(
+                            value: _sortOption,
+                            isExpanded: true,
+                            dropdownColor: colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                            iconEnabledColor: colorScheme.onSurfaceVariant,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: ShopSortOption.featured,
+                                child: Text(
+                                  l10n.sortFeatured,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: colorScheme.onSurface),
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: ShopSortOption.priceLowHigh,
+                                child: Text(
+                                  l10n.priceLowToHigh,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: colorScheme.onSurface),
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: ShopSortOption.priceHighLow,
+                                child: Text(
+                                  l10n.priceHighToLow,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: colorScheme.onSurface),
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: ShopSortOption.topRated,
+                                child: Text(
+                                  l10n.topRated,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: colorScheme.onSurface),
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) setState(() => _sortOption = val);
+                            },
                           ),
-                          items: [
-                            DropdownMenuItem(
-                              value: ShopSortOption.featured,
-                              child: Text(
-                                l10n.sortFeatured,
-                                style: TextStyle(color: colorScheme.onSurface),
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: ShopSortOption.priceLowHigh,
-                              child: Text(
-                                l10n.priceLowToHigh,
-                                style: TextStyle(color: colorScheme.onSurface),
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: ShopSortOption.priceHighLow,
-                              child: Text(
-                                l10n.priceHighToLow,
-                                style: TextStyle(color: colorScheme.onSurface),
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: ShopSortOption.topRated,
-                              child: Text(
-                                l10n.topRated,
-                                style: TextStyle(color: colorScheme.onSurface),
-                              ),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) setState(() => _sortOption = val);
-                          },
                         ),
                       ),
                     ),
@@ -309,22 +333,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 }
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.56,
+                    mainAxisExtent: productGridMainAxisExtent(context),
                   ),
                   itemCount: products.length,
                   itemBuilder: (context, index) {
-                    final product = products[index];
-                    return _ProductGridCard(
-                      product: product.toProduct(),
+                    return ProductCard(
+                      product: products[index],
+                      showDiscountBadge: true,
                       isB2B: accountMode == AccountMode.wholesaleB2B,
-                      onTap: () => context.push(
-                        '/product/${product.slug ?? product.id}',
-                        extra: product.toProduct(),
-                      ),
                     );
                   },
                 );
@@ -491,199 +511,4 @@ List<String> _apiNames(List<Map<String, dynamic>> values, List<String> keys) {
     }
   }
   return names.toList()..sort();
-}
-
-class _ProductGridCard extends StatelessWidget {
-  final Product product;
-  final bool isB2B;
-  final VoidCallback onTap;
-
-  const _ProductGridCard({
-    required this.product,
-    required this.isB2B,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final activePrice = isB2B ? product.b2bPrice : product.retailPrice;
-    final discount = product.discountPercent;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Product Image + Badges
-            Stack(
-              children: [
-                AspectRatio(
-                  aspectRatio: 1.15,
-                  child: ProductImage(
-                    imageUrl: product.imageUrl,
-                    category: product.category,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                if (discount != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.crimson,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '-$discount%',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (product.vehicleType != 'Vehicle')
-                  Positioned(
-                    top: 46,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: colorScheme.outlineVariant),
-                      ),
-                      child: Text(
-                        product.vehicleType == 'Motorcycle' ? 'MOTO' : 'AUTO',
-                        style: TextStyle(
-                          color: colorScheme.onSurface,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: WishlistButton(
-                    productId: product.productId ?? product.slug,
-                    slug: product.slug,
-                    overlay: true,
-                  ),
-                ),
-              ],
-            ),
-            // Card Details
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.brand.toUpperCase(),
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      product.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.star,
-                          size: 13,
-                          color: AppColors.amber,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '${product.rating} (${product.reviewCount})',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '\$${activePrice.toStringAsFixed(0)}',
-                          style: const TextStyle(
-                            color: AppColors.racingOrange,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (isB2B) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondary.withValues(
-                                alpha: 0.14,
-                              ),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'B2B',
-                              style: TextStyle(
-                                color: colorScheme.secondary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ] else if (product.originalPrice != null) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '\$${product.originalPrice!.toStringAsFixed(0)}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colorScheme.onSurfaceVariant,
-                              decoration: TextDecoration.lineThrough,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

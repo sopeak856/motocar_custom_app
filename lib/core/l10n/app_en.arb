@@ -211,5 +211,8 @@
   "workshopAddressHint": "Street, District, City",
   "bayCapacityHint": "e.g. 4 Vehicle Bays + 1 Dyno Cell",
   "enterNameHint": "Enter your name",
-  "primaryVehicleHint": "e.g. Honda CB650R / Ford Raptor"
+  "primaryVehicleHint": "e.g. Honda CB650R / Ford Raptor",
+  "buyNow": "Buy Now",
+  "viewDetail": "View Detail",
+  "trackShipment": "Track Shipment"
 }

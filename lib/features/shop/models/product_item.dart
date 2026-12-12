@@ -5,6 +5,7 @@ const _productImageSiteUri = 'https://moto-car-custom-ten.vercel.app/';
 class Product {
   final String slug;
   final String? productId;
+  final String? sku;
   final String? description;
   final String title;
   final String brand;
@@ -23,6 +24,7 @@ class Product {
   const Product({
     required this.slug,
     this.productId,
+    this.sku,
     this.description,
     required this.title,
     required this.brand,
@@ -50,6 +52,7 @@ class Product {
 class ProductItem {
   final String id;
   final String? slug;
+  final String? sku;
   final String title;
   final String brand;
   final String category;
@@ -70,6 +73,7 @@ class ProductItem {
   const ProductItem({
     required this.id,
     this.slug,
+    this.sku,
     required this.title,
     required this.brand,
     required this.category,
@@ -127,6 +131,7 @@ class ProductItem {
     return ProductItem(
       id: rawId.toString(),
       slug: _apiText(json['slug'], fallback: rawId.toString()),
+      sku: _apiText(json['sku'], fallback: ''),
       title: rawName.trim(),
       brand: _apiText(json['brand_name'], fallback: 'Unknown brand'),
       category: _apiText(json['category_name'], fallback: 'Other'),
@@ -153,6 +158,7 @@ class ProductItem {
     return Product(
       slug: slug ?? id,
       productId: id,
+      sku: sku,
       description: description,
       title: title,
       brand: brand,

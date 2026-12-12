@@ -6,6 +6,15 @@
       "request": "launch",
       "type": "dart",
       "toolArgs": ["--dart-define-from-file=.dart_defines.local.json"]
+    },
+    {
+      "name": "MotoCar Custom (Web)",
+      "request": "launch",
+      "type": "dart",
+      "toolArgs": [
+        "--dart-define-from-file=.dart_defines.local.json",
+        "--web-port=4857"
+      ]
     }
   ]
 }

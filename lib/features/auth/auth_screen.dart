@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers/auth_provider.dart';
 import 'widgets/auth_text_field.dart';
+import 'widgets/order_detail_sheet.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/providers/account_mode_provider.dart';
-import '../../core/providers/app_state.dart'
-    show authTokenProvider, isLoggedInProvider;
+import '../../core/providers/app_state.dart' as app_state
+    show AccountMode, accountModeProvider, authTokenProvider, isLoggedInProvider;
 import '../../core/data/motocar_api.dart';
 import '../../core/data/session_storage.dart';
 import '../../core/router/app_routes.dart';
@@ -125,10 +126,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         if (!mounted) return;
         if (token != null) {
           await saveAuthToken(token);
+          await saveAccountMode(isB2B ? 'b2b' : 'b2c');
           if (!mounted) return;
-          ref.read(authTokenProvider.notifier).state = token;
+          ref.read(app_state.authTokenProvider.notifier).state = token;
           ref.read(accountModeProvider.notifier).setMode(_selectedRole);
-          ref.read(isLoggedInProvider.notifier).state = true;
+          ref.read(app_state.accountModeProvider.notifier).state = isB2B
+              ? app_state.AccountMode.wholesaleB2B
+              : app_state.AccountMode.retailB2C;
+          ref.read(app_state.isLoggedInProvider.notifier).state = true;
           _invalidateAccountData();
           context.go(widget.redirectPath ?? AppRoutes.account);
         } else {
@@ -169,9 +174,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             password: _passwordController.text,
           );
       await saveAuthToken(token);
+      await saveAccountMode(isB2B ? 'b2b' : 'b2c');
       if (!mounted) return;
-      ref.read(authTokenProvider.notifier).state = token;
+      ref.read(app_state.authTokenProvider.notifier).state = token;
       ref.read(accountModeProvider.notifier).setMode(_selectedRole);
+      ref.read(app_state.accountModeProvider.notifier).state = isB2B
+          ? app_state.AccountMode.wholesaleB2B
+          : app_state.AccountMode.retailB2C;
       _invalidateAccountData();
     } catch (error) {
       if (!mounted) return;
@@ -182,7 +191,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
-    ref.read(isLoggedInProvider.notifier).state = true;
+    ref.read(app_state.isLoggedInProvider.notifier).state = true;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -212,7 +221,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider);
     final isAuthenticated =
-        user.isAuthenticated || ref.watch(isLoggedInProvider);
+        user.isAuthenticated || ref.watch(app_state.isLoggedInProvider);
     final apiProfile = isAuthenticated
         ? ref.watch(accountProfileProvider).valueOrNull
         : null;
@@ -362,8 +371,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               : l10n.switchWholesaleMode,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           ref.read(accountModeProvider.notifier).toggleMode();
+                          final nextIsB2B =
+                              ref.read(accountModeProvider) ==
+                              AccountMode.wholesaleB2B;
+                          ref.read(app_state.accountModeProvider.notifier).state =
+                              nextIsB2B
+                              ? app_state.AccountMode.wholesaleB2B
+                              : app_state.AccountMode.retailB2C;
+                          await saveAccountMode(nextIsB2B ? 'b2b' : 'b2c');
                         },
                       ),
                       const SizedBox(height: 12),
@@ -375,8 +392,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           await clearAuthToken();
                           if (!mounted) return;
                           ref.read(authProvider.notifier).signOut();
-                          ref.read(isLoggedInProvider.notifier).state = false;
-                          ref.read(authTokenProvider.notifier).state = null;
+                          ref.read(app_state.isLoggedInProvider.notifier).state =
+                              false;
+                          ref.read(app_state.authTokenProvider.notifier).state =
+                              null;
+                          ref.read(app_state.accountModeProvider.notifier).state =
+                              app_state.AccountMode.retailB2C;
                           _invalidateAccountData();
                         },
                       ),
@@ -879,6 +900,7 @@ class _AccountApiSection extends ConsumerWidget {
     final profile = ref.watch(accountProfileProvider);
     final orders = ref.watch(accountOrdersProvider);
     final wishlist = ref.watch(accountWishlistProvider);
+    final l10n = AppLocalizations.of(context);
 
     return Column(
       children: [
@@ -899,10 +921,40 @@ class _AccountApiSection extends ConsumerWidget {
                 'id',
               ]) ??
               'Order',
-          itemSubtitle: (item) => [
-            _firstApiValue(item, const ['status', 'order_status']),
-            _firstApiValue(item, const ['total', 'total_amount']),
-          ].whereType<String>().join(' · '),
+          itemSubtitle: (item) {
+            final status = _firstApiValue(item, const [
+              'status',
+              'order_status',
+            ]);
+            final rawTotal = _firstApiValue(item, const [
+              'total',
+              'total_amount',
+            ]);
+            final formattedTotal = rawTotal == null
+                ? null
+                : (rawTotal.startsWith('\$') ? rawTotal : '\$$rawTotal');
+            return [status, formattedTotal].whereType<String>().join(' · ');
+          },
+          itemTrailing: (_) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                l10n?.viewDetail ?? 'View Detail',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.racingOrange,
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: AppColors.racingOrange,
+              ),
+            ],
+          ),
+          onItemTap: (item) => showOrderDetailSheet(context, item),
         ),
         const SizedBox(height: 12),
         _AccountListCard(
@@ -925,6 +977,19 @@ class _AccountApiSection extends ConsumerWidget {
               _firstApiValue(record, const ['brand_name', 'brand']),
               _firstApiValue(record, const ['category_name', 'category']),
             ].whereType<String>().join(' · ');
+          },
+          itemTrailing: (_) => const Icon(Icons.chevron_right, size: 18),
+          onItemTap: (item) {
+            final product = item['product'];
+            final record = product is Map<String, dynamic> ? product : item;
+            final slug = _firstApiValue(record, const [
+              'slug',
+              'product_id',
+              'id',
+            ]);
+            if (slug != null) {
+              context.push(AppRoutes.productDetailPath(slug));
+            }
           },
         ),
       ],
@@ -1026,6 +1091,8 @@ class _AccountListCard extends StatelessWidget {
     required this.onRefresh,
     required this.itemTitle,
     required this.itemSubtitle,
+    this.itemTrailing,
+    this.onItemTap,
   });
 
   final String title;
@@ -1034,6 +1101,8 @@ class _AccountListCard extends StatelessWidget {
   final VoidCallback onRefresh;
   final String Function(Map<String, dynamic>) itemTitle;
   final String Function(Map<String, dynamic>) itemSubtitle;
+  final Widget Function(Map<String, dynamic>)? itemTrailing;
+  final void Function(Map<String, dynamic>)? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1074,11 +1143,25 @@ class _AccountListCard extends StatelessWidget {
                           .map(
                             (item) => ListTile(
                               dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(itemTitle(item)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              title: Text(
+                                itemTitle(item),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                               subtitle: itemSubtitle(item).isEmpty
                                   ? null
                                   : Text(itemSubtitle(item)),
+                              trailing: itemTrailing?.call(item),
+                              onTap: onItemTap != null
+                                  ? () => onItemTap!(item)
+                                  : null,
                             ),
                           )
                           .toList(),

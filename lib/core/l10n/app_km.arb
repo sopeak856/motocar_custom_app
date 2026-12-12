@@ -211,5 +211,8 @@
   "workshopAddressHint": "ផ្លូវ សង្កាត់/ខណ្ឌ និងទីក្រុង",
   "bayCapacityHint": "ឧ. កន្លែងជួសជុលយានយន្ត ៤ និងកន្លែង Dyno ១",
   "enterNameHint": "បញ្ចូលឈ្មោះរបស់អ្នក",
-  "primaryVehicleHint": "ឧ. Honda CB650R / Ford Raptor"
+  "primaryVehicleHint": "ឧ. Honda CB650R / Ford Raptor",
+  "buyNow": "ទិញភ្លាមៗ",
+  "viewDetail": "មើលលម្អិត",
+  "trackShipment": "តាមដានការដឹកជញ្ជូន"
 }

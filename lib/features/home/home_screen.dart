@@ -256,11 +256,11 @@ class HomeScreen extends ConsumerWidget {
               return SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.56,
+                    mainAxisExtent: productGridMainAxisExtent(context),
                   ),
                   delegate: SliverChildBuilderDelegate((context, index) {
                     return ProductCard(product: topFour[index]);

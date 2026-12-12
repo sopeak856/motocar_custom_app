@@ -42,6 +42,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _passwordController.text,
           );
       await saveAuthToken(token);
+      await saveAccountMode(
+        _selectedRole == AccountMode.wholesaleB2B ? 'b2b' : 'b2c',
+      );
       if (!mounted) return;
       ref.read(authTokenProvider.notifier).state = token;
       ref.read(accountModeProvider.notifier).state = _selectedRole;
