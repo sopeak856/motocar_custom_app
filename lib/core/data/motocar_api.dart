@@ -159,16 +159,35 @@ class MotocarApi {
     return _listFromResponse(body, 'wishlist');
   }
 
-  Future<void> addWishlistItem({required String productId}) async {
+  Future<bool> toggleWishlistItem({required String productId}) async {
     final id = int.tryParse(productId);
     if (id == null) {
       throw const FormatException('Wishlist product ID must be numeric.');
     }
     final response = await _client
         .post(
-          _baseUri.resolve('api/v1/wishlist'),
+          _baseUri.resolve('api/v1/wishlist/toggle/$id'),
           headers: _headers(authenticated: true),
-          body: jsonEncode({'product_id': id}),
+        )
+        .timeout(const Duration(seconds: 20));
+    final body = _decodeResponse(response);
+    final wishlisted = body['wishlisted'];
+    return wishlisted is bool ? wishlisted : true;
+  }
+
+  Future<void> addWishlistItem({required String productId}) async {
+    await toggleWishlistItem(productId: productId);
+  }
+
+  Future<void> removeWishlistItem({required String productId}) async {
+    final id = int.tryParse(productId);
+    if (id == null) {
+      throw const FormatException('Wishlist product ID must be numeric.');
+    }
+    final response = await _client
+        .delete(
+          _baseUri.resolve('api/v1/wishlist/$id'),
+          headers: _headers(authenticated: true),
         )
         .timeout(const Duration(seconds: 20));
     _decodeResponse(response);
@@ -438,22 +457,29 @@ final accountWishlistProvider = FutureProvider<List<Map<String, dynamic>>>((
   return ref.watch(motocarApiProvider).fetchWishlist();
 });
 
-class WishlistActionNotifier extends StateNotifier<Set<String>> {
+class WishlistActionNotifier extends StateNotifier<Map<String, bool>> {
   WishlistActionNotifier(this._ref) : super(const {});
 
   final Ref _ref;
 
-  Future<void> addProduct(String productId) async {
-    await _ref.read(motocarApiProvider).addWishlistItem(productId: productId);
-    state = {...state, productId};
+  Future<bool> toggleProduct(String productId) async {
+    final wishlisted = await _ref
+        .read(motocarApiProvider)
+        .toggleWishlistItem(productId: productId);
+    state = {...state, productId: wishlisted};
     _ref.invalidate(accountWishlistProvider);
+    return wishlisted;
+  }
+
+  Future<void> addProduct(String productId) async {
+    await toggleProduct(productId);
   }
 
   void clear() => state = const {};
 }
 
 final wishlistActionProvider =
-    StateNotifierProvider<WishlistActionNotifier, Set<String>>((ref) {
+    StateNotifierProvider<WishlistActionNotifier, Map<String, bool>>((ref) {
       return WishlistActionNotifier(ref);
     });
 

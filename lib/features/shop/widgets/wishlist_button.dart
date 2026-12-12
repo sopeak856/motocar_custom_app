@@ -23,9 +23,9 @@ class WishlistButton extends ConsumerStatefulWidget {
 }
 
 class _WishlistButtonState extends ConsumerState<WishlistButton> {
-  bool _isAdding = false;
+  bool _isUpdating = false;
 
-  Future<void> _addToWishlist() async {
+  Future<void> _toggleWishlist() async {
     if (!ref.read(isLoggedInProvider)) {
       context.push(
         AppRoutes.loginWithRedirect(AppRoutes.productDetailPath(widget.slug)),
@@ -33,22 +33,37 @@ class _WishlistButtonState extends ConsumerState<WishlistButton> {
       return;
     }
 
-    setState(() => _isAdding = true);
+    setState(() => _isUpdating = true);
     try {
-      await ref
+      final wishlisted = await ref
           .read(wishlistActionProvider.notifier)
-          .addProduct(widget.productId);
+          .toggleProduct(widget.productId);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Added to your wishlist.')));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+            content: Text(
+              wishlisted
+                  ? 'Added to your wishlist.'
+                  : 'Removed from your wishlist.',
+            ),
+          ),
+        );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(error.toString()),
+          ),
+        );
     } finally {
-      if (mounted) setState(() => _isAdding = false);
+      if (mounted) setState(() => _isUpdating = false);
     }
   }
 
@@ -56,12 +71,12 @@ class _WishlistButtonState extends ConsumerState<WishlistButton> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isAuthenticated = ref.watch(isLoggedInProvider);
-    final savedIds = ref.watch(wishlistActionProvider);
+    final wishlistOverrides = ref.watch(wishlistActionProvider);
     final remoteWishlist = isAuthenticated
         ? ref.watch(accountWishlistProvider).valueOrNull ?? const []
         : const <Map<String, dynamic>>[];
     final isSaved =
-        savedIds.contains(widget.productId) ||
+        wishlistOverrides[widget.productId] ??
         wishlistContainsProduct(
           remoteWishlist,
           productId: widget.productId,
@@ -69,8 +84,8 @@ class _WishlistButtonState extends ConsumerState<WishlistButton> {
         );
 
     return IconButton(
-      tooltip: isSaved ? 'Already in wishlist' : 'Add to wishlist',
-      onPressed: _isAdding || isSaved ? null : _addToWishlist,
+      tooltip: isSaved ? 'Remove from wishlist' : 'Add to wishlist',
+      onPressed: _isUpdating ? null : _toggleWishlist,
       style: IconButton.styleFrom(
         backgroundColor: widget.overlay
             ? isSaved
@@ -93,7 +108,7 @@ class _WishlistButtonState extends ConsumerState<WishlistButton> {
         padding: widget.overlay ? EdgeInsets.zero : null,
         shape: const CircleBorder(),
       ),
-      icon: _isAdding
+      icon: _isUpdating
           ? const SizedBox(
               width: 18,
               height: 18,
