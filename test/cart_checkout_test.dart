@@ -12,6 +12,7 @@ import 'package:motocar_custom_app/core/providers/app_state.dart'
 import 'package:motocar_custom_app/core/theme/app_theme.dart';
 import 'package:motocar_custom_app/features/cart/cart_screen.dart';
 import 'package:motocar_custom_app/features/cart/providers/cart_provider.dart';
+import 'package:motocar_custom_app/features/cart/widgets/card_payment_section.dart';
 import 'package:motocar_custom_app/features/shop/models/product_item.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -428,4 +429,183 @@ void main() {
       expect(navigatedTo, '/track?orderNumber=MCC-2026-77777');
     },
   );
+
+  test('card helpers detect Visa/Mastercard and validate Luhn and expiry', () {
+    expect(detectCardBrand('4242 4242 4242 4242'), CardBrand.visa);
+    expect(detectCardBrand('5100 0000 0000 0000'), CardBrand.mastercard);
+    expect(isValidLuhn('4242 4242 4242 4242'), isTrue);
+    expect(isValidLuhn('4242 4242 4242 4243'), isFalse);
+    expect(
+      validateCardExpiry('12/28', now: DateTime(2026, 12)),
+      isNull,
+    );
+    expect(
+      validateCardExpiry('11/26', now: DateTime(2026, 12)),
+      'Card expired',
+    );
+  });
+
+  test('createOrder sends card and retries with khqr on payment_method check', () async {
+    final sentMethods = <String>[];
+    final client = MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      sentMethods.add(body['payment_method'] as String);
+      if (sentMethods.length == 1) {
+        return http.Response(
+          jsonEncode({
+            'status': 'error',
+            'message':
+                'SQLSTATE[23514]: violates check constraint "orders_payment_method_check"',
+          }),
+          500,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'status': 'success',
+          'data': {'id': 22, 'order_number': 'MCC-2026-88888'},
+        }),
+        201,
+      );
+    });
+    final api = MotocarApi(client: client, token: () => 'test-token');
+    final cartNotifier = CartNotifier()..addItem(_sampleProduct(), false);
+
+    final response = await api.createOrder(
+      items: cartNotifier.state,
+      paymentMethod: 'card',
+      recipientName: 'Tha',
+      deliveryPhone: '124324323',
+      houseNumber: '42',
+      street: '43',
+      province: 'Phnom Penh',
+      landmark: 'takeo',
+      deliveryPartner: 'J&T Express',
+      deliveryFee: 2.0,
+      paymentReference: 'VISA-4242-123456',
+    );
+
+    expect(sentMethods, ['card', 'khqr']);
+    expect(response['data']['order_number'], 'MCC-2026-88888');
+  });
+
+  testWidgets('Credit / Debit Card (Visa) checkout validates and submits order', (
+    tester,
+  ) async {
+    late Map<String, dynamic> capturedOrderBody;
+    String? navigatedTo;
+
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/orders') {
+        capturedOrderBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'data': {'id': 30, 'order_number': 'MCC-2026-99999'},
+          }),
+          201,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final api = MotocarApi(client: client, token: () => 'test-token');
+
+    await tester.pumpWidget(
+      _buildCartTestApp(
+        api: api,
+        products: [_sampleProduct()],
+        onNavigate: (path) => navigatedTo = path,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Fill delivery information
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Recipient name'),
+      'Tha',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Phone number'),
+      '012345678',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'House / building no.'),
+      '42',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Street / road'),
+      '43',
+    );
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Village, commune, district or landmark',
+      ),
+      'Phnom Penh',
+    );
+    await tester.pump();
+
+    // Switch payment method to Credit / Debit Card
+    final cardTile = find.text('Credit / Debit Card');
+    await tester.scrollUntilVisible(
+      cardTile,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(cardTile);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pay \$893.00 · Visa / Card'), findsOneWidget);
+
+    // Scroll to and fill Visa card details
+    final holderField = find.widgetWithText(TextFormField, 'Cardholder name');
+    await tester.scrollUntilVisible(
+      holderField,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(holderField, 'BORN CHANTHA');
+    final numberField = find.widgetWithText(TextFormField, 'Card number');
+    await tester.scrollUntilVisible(
+      numberField,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(numberField, '4242424242424242');
+    final expiryField = find.widgetWithText(TextFormField, 'Expiry (MM/YY)');
+    await tester.scrollUntilVisible(
+      expiryField,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(expiryField, '1228');
+    final cvvField = find.widgetWithText(TextFormField, 'CVV / CVC');
+    await tester.scrollUntilVisible(
+      cvvField,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(cvvField, '123');
+    await tester.pump();
+
+    expect(find.text('4242 4242 4242 4242'), findsAtLeastNWidgets(1));
+    expect(find.text('12/28'), findsAtLeastNWidgets(1));
+
+    final payButton = find.text('Pay \$893.00 · Visa / Card');
+    await tester.tap(payButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Authorizing card payment…'), findsOneWidget);
+
+    // Wait for 900ms authorization timer and order submission
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(capturedOrderBody['payment_method'], 'card');
+    expect(
+      capturedOrderBody['payment_reference']?.toString(),
+      startsWith('VISA-4242-'),
+    );
+    expect(navigatedTo, '/track?orderNumber=MCC-2026-99999');
+  });
 }

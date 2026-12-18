@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'providers/cart_provider.dart';
+import 'widgets/card_payment_section.dart';
 import '../../core/data/aba_payment_events.dart';
 import '../../core/data/motocar_api.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 
 enum DeliveryPartner { vireakBuntham, jnt }
+
+enum PaymentMethod { abaKhqr, card }
 
 const _cambodianProvinces = [
   'Phnom Penh',
@@ -156,6 +159,7 @@ class CartScreen extends ConsumerStatefulWidget {
 
 class _CartScreenState extends ConsumerState<CartScreen> {
   final _deliveryFormKey = GlobalKey<FormState>();
+  final _cardFormKey = GlobalKey<FormState>();
   final _phoneFieldKey = GlobalKey<FormFieldState<String>>();
   final _phoneFocusNode = FocusNode();
   final _nameController = TextEditingController();
@@ -163,11 +167,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   final _houseController = TextEditingController();
   final _streetController = TextEditingController();
   final _landmarkController = TextEditingController();
+  final _cardHolderController = TextEditingController();
+  final _cardNumberController = TextEditingController();
+  final _cardExpiryController = TextEditingController();
+  final _cardCvvController = TextEditingController();
   String _province = _cambodianProvinces.first;
   DeliveryPartner _deliveryPartner = DeliveryPartner.vireakBuntham;
+  PaymentMethod _paymentMethod = PaymentMethod.abaKhqr;
   bool _isValidatingSubmit = false;
   bool _isSubmittingOrder = false;
   bool _paymentConfirmed = false;
+  String _confirmedPaymentMethod = 'khqr';
   String? _confirmedAmount;
   String? _confirmedPaymentRef;
   String? _pendingSessionId;
@@ -203,10 +213,16 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       final paymentRef =
           decoded['paymentReference']?.toString() ??
           decoded['orderId']?.toString();
+      final savedPaymentMethod = decoded['paymentMethod']?.toString();
 
       if (confirmed) {
         setState(() {
           _paymentConfirmed = true;
+          _confirmedPaymentMethod =
+              savedPaymentMethod == 'card' ? 'card' : 'khqr';
+          _paymentMethod = _confirmedPaymentMethod == 'card'
+              ? PaymentMethod.card
+              : PaymentMethod.abaKhqr;
           _confirmedAmount = amount;
           _confirmedPaymentRef = paymentRef;
           _pendingSessionId = sessionId;
@@ -258,6 +274,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     String? orderId,
     String? amount,
     String? paymentReference,
+    String? paymentMethod,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -270,6 +287,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           'orderId': ?orderId,
           'amount': ?amount,
           'paymentReference': ?paymentReference,
+          'paymentMethod': ?paymentMethod,
           if (confirmed) ...{
             'recipientName': _nameController.text.trim(),
             'deliveryPhone': _phoneController.text.trim(),
@@ -313,6 +331,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     _houseController.dispose();
     _streetController.dispose();
     _landmarkController.dispose();
+    _cardHolderController.dispose();
+    _cardNumberController.dispose();
+    _cardExpiryController.dispose();
+    _cardCvvController.dispose();
     super.dispose();
   }
 
@@ -369,9 +391,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               const Text(
                 'YOUR BUILD CART',
                 style: TextStyle(
@@ -535,32 +559,52 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               _buildDeliverySection(colorScheme),
               const SizedBox(height: 16),
 
-              // ABA Pay KHQR checkout
+              // Payment Method Selection (ABA KHQR / Card - Visa & Mastercard)
               const Text(
                 'Payment Method',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.qr_code_2,
-                    color: AppColors.crimson,
-                  ),
-                  title: const Text(
-                    'ABA PAY · KHQR',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: const Text(
+              _paymentMethodTile(
+                method: PaymentMethod.abaKhqr,
+                icon: Icons.qr_code_2,
+                iconColor: AppColors.crimson,
+                title: 'ABA PAY · KHQR',
+                subtitle:
                     'Scan and pay securely with ABA or another supported banking app.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                  trailing: const Icon(
-                    Icons.verified_outlined,
-                    color: AppColors.racingOrange,
-                  ),
+                trailing: const CardBrandPill(
+                  label: 'KHQR',
+                  color: AppColors.crimson,
                 ),
               ),
+              const SizedBox(height: 8),
+              _paymentMethodTile(
+                method: PaymentMethod.card,
+                icon: Icons.credit_card_rounded,
+                iconColor: const Color(0xFF1D4ED8),
+                title: 'Credit / Debit Card',
+                subtitle: 'Pay securely with Visa, Mastercard, or UnionPay.',
+                trailing: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CardBrandPill(label: 'VISA', color: Color(0xFF1D4ED8)),
+                    SizedBox(width: 4),
+                    CardBrandPill(label: 'MC', color: AppColors.racingOrange),
+                  ],
+                ),
+              ),
+              if (_paymentMethod == PaymentMethod.card &&
+                  !_paymentConfirmed) ...[
+                const SizedBox(height: 12),
+                CardPaymentForm(
+                  formKey: _cardFormKey,
+                  holderController: _cardHolderController,
+                  numberController: _cardNumberController,
+                  expiryController: _cardExpiryController,
+                  cvvController: _cardCvvController,
+                  enabled: !_isSubmittingOrder,
+                ),
+              ],
 
               const SizedBox(height: 16),
 
@@ -597,8 +641,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ],
           ),
         ),
+      ),
 
-        // Sticky Checkout Button
+      // Sticky Checkout Button
         Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
           decoration: BoxDecoration(
@@ -617,7 +662,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     grandTotal: grandTotal,
                   ),
                   const SizedBox(height: 10),
-                ] else if (_pendingSessionId != null &&
+                ] else if (_paymentMethod == PaymentMethod.abaKhqr &&
+                    _pendingSessionId != null &&
                     _pendingSessionAmount ==
                         grandTotal.toStringAsFixed(2)) ...[
                   _buildVerifyPendingBanner(colorScheme, grandTotal),
@@ -636,12 +682,16 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     _isSubmittingOrder
                         ? (_paymentConfirmed
                               ? 'Submitting your order…'
+                              : _paymentMethod == PaymentMethod.card
+                              ? 'Processing Card Payment…'
                               : 'Connecting to ABA PAY…')
                         : (_paymentConfirmed &&
                                   (_confirmedAmount == null ||
                                       _confirmedAmount ==
                                           grandTotal.toStringAsFixed(2))
                               ? 'Complete order · Payment received'
+                              : _paymentMethod == PaymentMethod.card
+                              ? 'Pay \$${grandTotal.toStringAsFixed(2)} · Visa / Card'
                               : 'Pay \$${grandTotal.toStringAsFixed(2)} · ABA KHQR'),
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
@@ -903,6 +953,65 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
+  Widget _paymentMethodTile({
+    required PaymentMethod method,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+  }) {
+    final selected = _paymentMethod == method;
+    final canSwitch = !_paymentConfirmed && !_isSubmittingOrder;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: canSwitch ? () => setState(() => _paymentMethod = method) : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.racingOrange.withValues(alpha: 0.08)
+              : Theme.of(context).colorScheme.surface,
+          border: Border.all(
+            color: selected
+                ? AppColors.racingOrange
+                : Theme.of(context).colorScheme.outlineVariant,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? AppColors.racingOrange : Colors.grey,
+            ),
+            const SizedBox(width: 10),
+            Icon(icon, color: iconColor, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _deliveryPartnerTile(
     DeliveryPartner partner,
     String title,
@@ -976,6 +1085,61 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
       return;
     }
+    if (_paymentMethod == PaymentMethod.card) {
+      await _handleCardCheckout(context, total);
+      return;
+    }
+    await _handleAbaCheckout(context, total);
+  }
+
+  Future<void> _handleCardCheckout(BuildContext context, double total) async {
+    final isCardValid = _cardFormKey.currentState?.validate() ?? false;
+    if (!isCardValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Please complete your card payment details.'),
+        ),
+      );
+      return;
+    }
+    final orderId = 'MC-${DateTime.now().millisecondsSinceEpoch}';
+    final formattedTotal = total.toStringAsFixed(2);
+    setState(() {
+      _isSubmittingOrder = true;
+      _orderSubmissionError = null;
+    });
+    try {
+      final paymentRef = await showCardPaymentDialog(
+        context: context,
+        orderId: orderId,
+        formattedTotal: formattedTotal,
+        cardNumber: _cardNumberController.text,
+      );
+      if (!mounted || paymentRef == null) return;
+      setState(() {
+        _paymentConfirmed = true;
+        _confirmedPaymentMethod = 'card';
+        _confirmedAmount = formattedTotal;
+        _confirmedPaymentRef = paymentRef;
+        _orderSubmissionError = null;
+        _isSubmittingOrder = false;
+      });
+      await _persistPaymentState(
+        confirmed: true,
+        orderId: orderId,
+        amount: formattedTotal,
+        paymentReference: paymentRef,
+        paymentMethod: 'card',
+      );
+      if (!context.mounted) return;
+      await _submitPaidOrder(context, total);
+    } finally {
+      if (mounted) setState(() => _isSubmittingOrder = false);
+    }
+  }
+
+  Future<void> _handleAbaCheckout(BuildContext context, double total) async {
     final orderId = 'MC-${DateTime.now().millisecondsSinceEpoch}';
     final formattedTotal = total.toStringAsFixed(2);
     setState(() {
@@ -1271,6 +1435,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           final refCode = _confirmedPaymentRef ?? orderId;
           setState(() {
             _paymentConfirmed = true;
+            _confirmedPaymentMethod = 'khqr';
             _confirmedAmount = formattedTotal;
             _confirmedPaymentRef = refCode;
             _orderSubmissionError = null;
@@ -1282,6 +1447,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             orderId: orderId,
             amount: formattedTotal,
             paymentReference: refCode,
+            paymentMethod: 'khqr',
           );
           if (!context.mounted) return;
           await _submitPaidOrder(context, total);
@@ -1335,6 +1501,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         final refCode = _paymentReferenceFrom(statusResponse) ?? sessionId;
         setState(() {
           _paymentConfirmed = true;
+          _confirmedPaymentMethod = 'khqr';
           _confirmedAmount = amount;
           _confirmedPaymentRef = refCode;
           _orderSubmissionError = null;
@@ -1347,6 +1514,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           orderId: sessionId,
           amount: amount,
           paymentReference: refCode,
+          paymentMethod: 'khqr',
         );
         if (!context.mounted) return;
         await _submitPaidOrder(context, grandTotal);
@@ -1432,7 +1600,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           .read(motocarApiProvider)
           .createOrder(
             items: ref.read(cartProvider),
-            paymentMethod: 'khqr',
+            paymentMethod: _confirmedPaymentMethod,
             recipientName: _nameController.text.trim(),
             deliveryPhone: _phoneController.text.trim(),
             houseNumber: _houseController.text.trim(),
@@ -1453,6 +1621,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       ref.invalidate(accountOrdersProvider);
       setState(() {
         _paymentConfirmed = false;
+        _confirmedPaymentMethod = 'khqr';
         _confirmedAmount = null;
         _confirmedPaymentRef = null;
         _pendingSessionId = null;
@@ -1460,6 +1629,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         _pendingSessionAmount = null;
         _orderSubmissionError = null;
       });
+      _cardHolderController.clear();
+      _cardNumberController.clear();
+      _cardExpiryController.clear();
+      _cardCvvController.clear();
       final hasOrderNumber =
           orderNumber != null && orderNumber.toString().trim().isNotEmpty;
       if (!context.mounted) return;

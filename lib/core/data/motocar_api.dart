@@ -229,55 +229,67 @@ class MotocarApi {
       'Phone: $deliveryPhone',
       if (formattedAddress.isNotEmpty) 'Address: $formattedAddress',
       'Delivery: $deliveryPartner',
+      if (normalizedPaymentMethod != 'khqr') 'Payment: $normalizedPaymentMethod',
       if (paymentReference != null && paymentReference.trim().isNotEmpty)
         'Ref: ${paymentReference.trim()}',
     ];
 
-    final response = await _client
-        .post(
-          _baseUri.resolve('api/v1/orders'),
-          headers: _headers(authenticated: true),
-          body: jsonEncode({
-            'order_type': isB2BOrder ? 'b2b' : 'b2c',
-            'items': items.map((item) {
-              final numericId = int.tryParse(item.product.id);
-              final productSku =
-                  item.product.sku != null && item.product.sku!.isNotEmpty
-                  ? item.product.sku!
-                  : (item.product.slug ?? item.product.id);
-              return {
-                'id': numericId ?? item.product.id,
-                'product_id': numericId ?? item.product.id,
-                'name': item.product.title,
-                'sku': productSku,
-                'thumbnail': item.product.imageUrl,
-                'price': item.unitPrice,
-                'quantity': item.quantity,
-                'include_installation': item.hasCertifiedInstallation,
-              };
-            }).toList(),
-            'subtotal': subtotal,
-            'discount_amount': 0,
-            'shipping_fee': deliveryFee,
-            'total_amount': totalAmount,
-            'payment_method': normalizedPaymentMethod,
-            'payment_status': 'paid',
-            if (paymentReference != null && paymentReference.trim().isNotEmpty)
-              'payment_reference': paymentReference.trim(),
-            'requires_installation': hasInstallation,
-            'customer_name': recipientName,
-            'recipient_name': recipientName,
-            'phone': deliveryPhone,
-            'delivery_phone': deliveryPhone,
-            'shipping_province': province,
-            'shipping_address': formattedAddress,
-            'courier_name': deliveryPartner,
-            'delivery_partner': deliveryPartner,
-            'delivery_fee': deliveryFee,
-            'notes': notesParts.join(' | '),
-          }),
-        )
-        .timeout(const Duration(seconds: 20));
+    Map<String, dynamic> buildOrderPayload(String method) => {
+      'order_type': isB2BOrder ? 'b2b' : 'b2c',
+      'items': items.map((item) {
+        final numericId = int.tryParse(item.product.id);
+        final productSku =
+            item.product.sku != null && item.product.sku!.isNotEmpty
+            ? item.product.sku!
+            : (item.product.slug ?? item.product.id);
+        return {
+          'id': numericId ?? item.product.id,
+          'product_id': numericId ?? item.product.id,
+          'name': item.product.title,
+          'sku': productSku,
+          'thumbnail': item.product.imageUrl,
+          'price': item.unitPrice,
+          'quantity': item.quantity,
+          'include_installation': item.hasCertifiedInstallation,
+        };
+      }).toList(),
+      'subtotal': subtotal,
+      'discount_amount': 0,
+      'shipping_fee': deliveryFee,
+      'total_amount': totalAmount,
+      'payment_method': method,
+      'payment_status': 'paid',
+      if (paymentReference != null && paymentReference.trim().isNotEmpty)
+        'payment_reference': paymentReference.trim(),
+      'requires_installation': hasInstallation,
+      'customer_name': recipientName,
+      'recipient_name': recipientName,
+      'phone': deliveryPhone,
+      'delivery_phone': deliveryPhone,
+      'shipping_province': province,
+      'shipping_address': formattedAddress,
+      'courier_name': deliveryPartner,
+      'delivery_partner': deliveryPartner,
+      'delivery_fee': deliveryFee,
+      'notes': notesParts.join(' | '),
+    };
+
+    Future<http.Response> postOrder(String method) {
+      return _client
+          .post(
+            _baseUri.resolve('api/v1/orders'),
+            headers: _headers(authenticated: true),
+            body: jsonEncode(buildOrderPayload(method)),
+          )
+          .timeout(const Duration(seconds: 20));
+    }
+
+    var response = await postOrder(normalizedPaymentMethod);
+    if (response.statusCode >= 500 &&
+        normalizedPaymentMethod != 'khqr' &&
+        response.body.contains('orders_payment_method_check')) {
+      response = await postOrder('khqr');
+    }
     return _decodeResponse(response);
   }
 

@@ -46,4 +46,5 @@ app.*.map.json
 /android/app/release
 
 /android/app/motocar-release.jks
+/android/build/
 /.release-signing.local.json
